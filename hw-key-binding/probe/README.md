@@ -41,9 +41,9 @@ RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --featu
 
 ## Spend designs
 
-`spend-designs/` holds three probes for the two spend designs, each applied
-on top of `keystone-spend.patch` and then `originals.patch`, which adds a
-`CASES` selector to the bench.
+`spend-designs/` holds probes for the spend designs. Unless noted, each is
+applied on top of `keystone-spend.patch` and then `originals.patch`, which
+adds a `CASES` selector to the bench.
 
 - `direct.patch` (`CASES=plain`): prove every spend. The JoinSplit takes
   `ak`, `nk` and `rivk_ext` as witnesses in place of deriving them from `sk`,
@@ -52,6 +52,28 @@ on top of `keystone-spend.patch` and then `originals.patch`, which adds a
   outside the proof. The JoinSplit opens a private `C`, proves it sits in a
   depth-32 registry, and proves a public key digest sits in a depth-8 tree
   whose root is inside `C`. Output in `../data/spend-linked.txt`.
+- `note.patch` (`CASES=note`): key in the note, the hardware-wallet spend.
+  It is `direct.patch`'s JoinSplit plus rules on an authority note, a note
+  whose seed carries a signing key. `kd` is two BLAKE3 compressions over
+  `ak`, `nk` and `rivk_ext`. The first input's `rseed` must be the BLAKE3 tag
+  of `kd` and a public key digest (four more public words), its root is
+  compared with the anchor whatever its value, and its tree position must
+  not be below a public boundary (one more public word). The first output's
+  `rseed` must be a tag of `kd` and 32 free bytes. Both of those notes derive
+  `rcm` under a placeholder authority domain in place of ZIP 2005's, so an
+  ordinary note can't be opened as one. The second input and output are
+  ordinary notes. It still opens `C`, so one circuit sizes both the setup
+  spend and the signed spend. Not built: the signature check by nodes, and a
+  switch between the two kinds of spend. Output in `../data/spend-note.txt`.
+- `note-tagged.patch` (`CASES=tagged`): the alternative to the authority
+  domain. Both outputs of today's JoinSplit, with keys still derived from
+  `sk`, must have a tagged `rseed`. It fits 2^22 only with a smaller
+  word-addition budget.
+
+  `NOTE_BREAK` builds a witness that breaks one rule, and proving fails:
+  `input` or `output0` for a wrong tag (and `output1` on `tagged`),
+  `boundary` for a first input below the boundary, and `domain` for a first
+  input that is in the tree as an ordinary note.
 - `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
   in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
   folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M

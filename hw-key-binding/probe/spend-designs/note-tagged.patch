@@ -1,0 +1,380 @@
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -58,6 +58,7 @@ fn main(){
+  "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
+  "full" => (Full,Some(RETUNED)),
+  "plain" => (Plain,None),
++ "tagged" => (Tagged,None),
+  "batch" => (Batch,None),
+  "reg" => (RegistryAndCommitment,None),
+  "open" => (Open,None),
+--- a/src/circuit/recovery.rs
++++ b/src/circuit/recovery.rs
+@@ -157,6 +157,33 @@ const WORD_BITS: usize = u64::BITS as usize;
+ 
+ /// Number of inputs and outputs in an IronwoodJoinSplit.
+ const NOTES: usize = 2;
++/// Key-in-note probe: every cell of a region with this name sits in the
++/// membership column, and the binary circuit binds it to a tag hash.
++const TAG_REGION: &str = "note tag";
++/// BLAKE3 context of the first half of `kd`, over `ak` and `nk`.
++const KD_INNER_CONTEXT: &str = "Zcash key-in-note probe kd inner v0";
++/// BLAKE3 context of `kd`, over the inner digest and `rivk_ext`.
++const KD_CONTEXT: &str = "Zcash key-in-note probe kd v0";
++/// BLAKE3 context of a note tag, over `kd` and 32 chosen bytes.
++const TAG_CONTEXT: &str = "Zcash key-in-note probe tag v0";
++/// Fixture bytes that each output tag commits to with `kd`.
++const TEST_X: [[u8; 32]; NOTES] = [[0x31; 32], [0x32; 32]];
++
++/// BLAKE3 `derive_key` of one 64-byte block made of two 32-byte halves.
++fn hash_pair(context: &str, left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
++    let mut block = [0; 64];
++    block[..32].copy_from_slice(left);
++    block[32..].copy_from_slice(right);
++    blake3::derive_key(context, &block)
++}
++/// `kd`, the digest of the three keys a join-split spends with.
++fn key_digest([ak, nk, rivk]: &[[u8; 32]; 3]) -> [u8; 32] {
++    hash_pair(KD_CONTEXT, &hash_pair(KD_INNER_CONTEXT, ak, nk), rivk)
++}
++/// The `rseed` that ties a note to `kd` and 32 bytes its creator chose.
++fn note_tag(kd: &[u8; 32], x: &[u8; 32]) -> [u8; 32] {
++    hash_pair(TAG_CONTEXT, kd, x)
++}
+ /// The byte length of an Orchard spending key.
+ const KEY_BYTES: usize = 32;
+ /// Circuit domain size for the BLAKE2b layout with one lane per note.
+@@ -433,6 +460,16 @@ fn derive_keys(
+     )?;
+     let ak = spend_validating_key_x(curve, reduction, &mut layouter, &keys.ask)?;
+     let ak = reduction.base_words(layouter.namespace(|| "canonical ak"), &ak)?;
++    layouter.assign_region(
++        || TAG_REGION,
++        |mut region| {
++            let words = ak.iter().chain(keys.nk.iter()).chain(keys.external_rivk.iter());
++            for (i, word) in words.enumerate() {
++                word.copy_advice(|| "key word", &mut region, config.membership, i)?;
++            }
++            Ok(())
++        },
++    )?;
+     let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &keys.nk)?;
+     let internal_rivk = internal_rivk_limbs(
+         randomness_hash,
+@@ -485,7 +522,7 @@ impl InputNote {
+ 
+         // Old note commitment integrity, with `psi` and `rcm` derived from `rseed`.
+         let preimage = self.note.as_ref().map(qr_preimage).transpose_array();
+-        let (words, psi_words, rcm) = note_hash_limbs(
++        let (words, psi_words, rcm, _) = note_hash_limbs(
+             hash,
+             reduction,
+             layouter.namespace(|| "ZIP 2005 note hash"),
+@@ -601,13 +638,24 @@ impl OutputNote {
+                 qr_preimage_from_parts(rseed, g_d, pk_d, value, rho)
+             })
+             .transpose_array();
+-        let (words, _, rcm) = note_hash_limbs(
++        let (words, _, rcm, rseed) = note_hash_limbs(
+             hash,
+             reduction,
+             layouter.namespace(|| "ZIP 2005 output note hash"),
+             &preimage,
+         )?;
+ 
++        // Key-in-note probe: every output's seed is a tag of `kd`.
++        layouter.assign_region(
++            || TAG_REGION,
++            |mut region| {
++                for (i, word) in rseed.iter().enumerate() {
++                    word.copy_advice(|| "seed word", &mut region, config.membership, i)?;
++                }
++                Ok(())
++            },
++        )?;
++
+         // Bind the canonical rho absorbed by both PRFs to the corresponding input nullifier.
+         let rho_words = reduction.require_base_words(
+             layouter.namespace(|| "canonical output rho"),
+--- a/src/circuit/recovery/note.rs
++++ b/src/circuit/recovery/note.rs
+@@ -49,7 +49,12 @@ pub(super) const VALUE_WORD: usize = RHO_WORD - 1;
+ pub(super) const POINT_BITS: usize = FIELD_WORDS * WORD_BITS;
+ 
+ /// The note encoding, the canonical limbs of its `psi`, and the limbs of `rcm`.
+-pub(super) type NoteHashLimbs = (Vec<CheckedWord>, CanonicalWords<Fp>, CanonicalWords<Scalar>);
++pub(super) type NoteHashLimbs = (
++    Vec<CheckedWord>,
++    CanonicalWords<Fp>,
++    CanonicalWords<Scalar>,
++    Vec<CheckedWord>,
++);
+ 
+ /// Derive `psi` and the quantum-recoverable `rcm`, the blinding scalar of the note
+ /// commitment, from the preimage of `rcm`.
+@@ -63,7 +68,7 @@ pub(super) fn note_hash_limbs(
+     mut layouter: impl Layouter<Fp>,
+     preimage: &[Value<u8>; PREIMAGE_BYTES],
+ ) -> Result<NoteHashLimbs, Error> {
+-    let (digest, psi_digest, note_words) = layouter.assign_region(
++    let (digest, psi_digest, note_words, rseed_words) = layouter.assign_region(
+         || "ZIP 2005 BLAKE2b",
+         |mut region| {
+             let mut hasher = Blake2bHasher::new(hash, &mut region)?;
+@@ -83,7 +88,14 @@ pub(super) fn note_hash_limbs(
+                 ZIP2005_ORCHARD_QR_RCM_DOMAIN_SEPARATOR,
+                 &[&note],
+             )?;
+-            Ok((digest, psi_digest, note_words))
++            // Key-in-note probe: the seed as words, for the binary tag check.
++            let rseed_words = rseed
++                .as_chunks::<NIBBLES>()
++                .0
++                .iter()
++                .map(|word| hasher.pack(word))
++                .collect::<Result<Vec<_>, _>>()?;
++            Ok((digest, psi_digest, note_words, rseed_words))
+         },
+     )?;
+     let derived_psi =
+@@ -99,7 +111,7 @@ pub(super) fn note_hash_limbs(
+     )?;
+     let rcm =
+         reduction.reduce::<Scalar>(layouter.namespace(|| "Pallas scalar reduction"), &digest)?;
+-    Ok((note_words, derived_psi, rcm))
++    Ok((note_words, derived_psi, rcm, rseed_words))
+ }
+ 
+ /// The preimage of the `rcm` of a note, which [`RandomSeed::rcm_v3`] hashes.
+@@ -258,7 +270,7 @@ mod tests {
+             mut layouter: impl Layouter<Fp>,
+         ) -> Result<(), Error> {
+             hash.load_table(&mut layouter)?;
+-            let (_, _, rcm) = note_hash_limbs(
++            let (_, _, rcm, _) = note_hash_limbs(
+                 &hash,
+                 &reduction,
+                 layouter.namespace(|| "QR note hash"),
+--- a/src/circuit/recovery/proof.rs
++++ b/src/circuit/recovery/proof.rs
+@@ -33,6 +33,8 @@ const BALANCE_BITS: u8 = i64::BITS as u8;
+ /// BLAKE2b PRFexpand. Reserve room for the compact Recovery proof masks
+ /// in the 2^22-bit commitment domain.
+ const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
++/// Key-in-note probe: today's budget fills 44 opening columns exactly, so the tag cells would spill into a 45th and pad the grid to 2^23. This budget fills 43 columns and leaves the grid at 2^22.
++const PROBE_HASH_WORD_BUDGETS: [usize; 2] = [2_666, RECOVERY_HASH_WORD_BUDGETS[1]];
+ 
+ /// BEEP parameters for every Recovery proof: compact masking for zero knowledge,
+ /// with Johnson slacks that sample 37 and 28 codeword rows.
+@@ -116,8 +118,8 @@ impl RecoveryKey {
+             layout.leaves,
+             layout.roots,
+             &layout.hashes,
+-            RECOVERY_HASH_WORD_BUDGETS,
+-            |g| keystone_probe::add(g, extra),
++            PROBE_HASH_WORD_BUDGETS,
++            |g| keystone_probe::add(g, extra, &layout.tags),
+         )?;
+         std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
+         let key = HinokiKey::from_circuit_with_separated_binary(
+--- a/src/circuit/recovery/proof/binary.rs
++++ b/src/circuit/recovery/proof/binary.rs
+@@ -20,6 +20,8 @@ use super::super::{
+ };
+ use super::layout::LEAF_FIELDS;
+ 
++/// The internal `rivk` derivation is the fourth delegated hash.
++const INTERNAL_RIVK_CALL: usize = 3;
+ /// Bit width of a serialized Pasta field element, including its unused high bit.
+ const FIELD_BITS: usize = FIELD_BYTES * u8::BITS as usize;
+ /// Canonical Pasta field encodings use 255 bits; the final encoding bit is zero.
+@@ -145,9 +147,21 @@ impl Recipe {
+                 .iter()
+                 .flat_map(|message| message_bits(message)),
+         );
++        if self.extra_inputs == super::keystone_probe::NOTE_INPUT_BITS {
++            // Key-in-note probe: `ak` and `nk` follow the external `rivk` and a
++            // domain byte in the internal `rivk` preimage. Then the fixture's
++            // chosen bytes.
++            use super::super::{KEY_BYTES, TEST_X};
++            let (rivk, rest) = hash_preimages[INTERNAL_RIVK_CALL].split_at(KEY_BYTES);
++            inputs.extend(message_bits(&rest[1..]));
++            inputs.extend(message_bits(rivk));
++            for x in &TEST_X {
++                inputs.extend(message_bits(x));
++            }
++        }
+         // Unbound probe gates accept any bits; use a fixed pattern.
+         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+-        inputs.extend((0..self.extra_inputs).map(|_| {
++        inputs.extend((inputs.len()..self.input_count).map(|_| {
+             state ^= state << 13;
+             state ^= state >> 7;
+             state ^= state << 17;
+--- a/src/circuit/recovery/proof/keystone_probe.rs
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -8,7 +8,7 @@ use alloc::vec::Vec;
+ use core::array;
+ 
+ use halo2_gadgets::{blake2b::binary::hash as blake2b, utilities::blake3::binary::derive_key_block};
+-use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder, BinaryWire};
++use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder, BinaryWire, CellAddress};
+ 
+ use super::super::tree::{node_context, DEPTH};
+ use super::bonsai_probe::{self, PUBLIC_KEY_BYTES, SIGNATURE_BYTES};
+@@ -28,6 +28,60 @@ pub enum KeystoneExtra {
+     Batch,
+     /// Unmodified JoinSplit.
+     Plain,
++    /// Key in the note, as a software wallet would prove it: today's JoinSplit
++    /// with every output's seed tagged by a digest of the spending keys.
++    Tagged,
++}
++
++/// Bits of a BLAKE3 chaining value or a 32-byte field encoding.
++const DIGEST_BITS: usize = 256;
++/// Bits bound to one 64-bit field cell.
++const LIMB_BITS: usize = 64;
++/// Input bits the tag gates allocate: three keys, and the bytes each output
++/// tag commits to.
++pub(super) const NOTE_INPUT_BITS: usize = (3 + super::super::NOTES) * DIGEST_BITS;
++
++/// One BLAKE3 block from two 256-bit halves, as sixteen 32-bit words.
++fn pair(left: &[BinaryWire], right: &[BinaryWire]) -> [[BinaryWire; 32]; 16] {
++    array::from_fn(|w| array::from_fn(|b| [left, right][w / 8][w % 8 * 32 + b].clone()))
++}
++
++/// Bind consecutive 64-bit limbs of `bits` to `cells`.
++fn bind_limbs(
++    g: &mut BinaryCircuitBuilder,
++    cells: &[CellAddress],
++    bits: &[BinaryWire],
++) -> Result<(), &'static str> {
++    assert_eq!(cells.len() * LIMB_BITS, bits.len());
++    for (&cell, limb) in cells.iter().zip(bits.chunks_exact(LIMB_BITS)) {
++        g.bind(cell, limb)?;
++    }
++    Ok(())
++}
++
++/// The tag gates: `kd` from the three keys (two compressions), and one tag
++/// per output over `kd` and free bytes. `cells` are the tag cells in
++/// synthesis order.
++fn add_tags(
++    g: &mut BinaryCircuitBuilder,
++    cells: &[CellAddress],
++    count: &mut usize,
++) -> Result<(), &'static str> {
++    use super::super::{FIELD_WORDS, KD_CONTEXT, KD_INNER_CONTEXT, TAG_CONTEXT};
++    *g = core::mem::take(g).with_word_additions(0, 0);
++    let (key_cells, cells) = cells.split_at(3 * FIELD_WORDS);
++
++    let keys = inputs(g, 3 * DIGEST_BITS, count)?;
++    bind_limbs(g, key_cells, &keys)?;
++    let inner = derive_key_block(g, KD_INNER_CONTEXT, &pair(&keys[..DIGEST_BITS], &keys[DIGEST_BITS..2 * DIGEST_BITS]))?;
++    let kd = derive_key_block(g, KD_CONTEXT, &pair(inner.as_flattened(), &keys[2 * DIGEST_BITS..]))?;
++
++    for seed_cells in cells.chunks_exact(FIELD_WORDS) {
++        let x = inputs(g, DIGEST_BITS, count)?;
++        let tag = derive_key_block(g, TAG_CONTEXT, &pair(kd.as_flattened(), &x))?;
++        bind_limbs(g, seed_cells, tag.as_flattened())?;
++    }
++    Ok(())
+ }
+ 
+ /// Allocate `n` fresh input bits, counting them.
+@@ -37,8 +91,13 @@ fn inputs(g: &mut BinaryCircuitBuilder, n: usize, count: &mut usize) -> Result<V
+ }
+ 
+ /// Add the chosen spend-side gates and return how many inputs they allocated.
+-pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<usize, &'static str> {
++pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra, cells: &[CellAddress]) -> Result<usize, &'static str> {
+     let mut count = 0;
++    if matches!(extra, KeystoneExtra::Tagged) {
++        add_tags(g, cells, &mut count)?;
++        assert_eq!(count, NOTE_INPUT_BITS);
++        return Ok(count);
++    }
+     if matches!(extra, KeystoneExtra::Plain) { return Ok(0); }
+     // The commitment and registry hashes use word additions, as the
+     // JoinSplit's own membership paths do.
+--- a/src/circuit/recovery/proof/layout.rs
++++ b/src/circuit/recovery/proof/layout.rs
+@@ -14,15 +14,19 @@ use halo2_proofs::plonk::{
+ 
+ use super::super::{
+     payment::LEAF_REGION, Config, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION, ROOT_LIMBS,
+-    ROOT_REGION, ROW_LOG,
++    ROOT_REGION, ROW_LOG, TAG_REGION,
+ };
+ use super::preimages;
+ 
++/// Three key encodings and the seed of each output, as 64-bit words.
++pub(super) const TAG_CELLS: usize = (3 + NOTES) * super::super::FIELD_WORDS;
+ /// Each membership leaf hashes the commitment and rho.
+ pub(super) const LEAF_FIELDS: usize = 2;
+ 
+ #[derive(Debug)]
+ pub(super) struct Layout {
++    /// Key-in-note probe: the tag cells, in synthesis order.
++    pub(super) tags: Vec<CellAddress>,
+     pub(super) leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
+     pub(super) roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+     /// Every delegated BLAKE2b call, in synthesis order.
+@@ -40,7 +44,11 @@ impl Layout {
+             .map(CapturedHashes::new);
+         let mut leaves = BTreeMap::<_, Vec<CellAddress>>::new();
+         let mut roots = BTreeMap::<_, Vec<CellAddress>>::new();
++        let mut tags = BTreeMap::<_, Vec<CellAddress>>::new();
+         let synthesized = CircuitLayout::from_circuit(ROW_LOG, circuit, |region, name, cell| {
++            if name == TAG_REGION {
++                tags.entry(region).or_default().push(cell);
++            }
+             if name == LEAF_REGION {
+                 leaves.entry(region).or_default().push(cell);
+             } else if name == ROOT_REGION {
+@@ -118,7 +126,18 @@ impl Layout {
+             None if BINARY_BLAKE2B => return Err("missing recovery BLAKE2b capture".into()),
+             None => Vec::new(),
+         };
++        let tags: Vec<CellAddress> = tags
++            .into_values()
++            .flat_map(|mut cells| {
++                cells.sort_unstable_by_key(|&(_, row)| row);
++                cells
++            })
++            .collect();
++        if tags.len() != TAG_CELLS || tags.iter().any(|&(column, _)| column != membership) {
++            return Err("unexpected key-in-note tag cells".into());
++        }
+         Ok(Self {
++            tags,
+             leaves,
+             roots,
+             hashes,
+--- a/src/circuit/recovery/testing.rs
++++ b/src/circuit/recovery/testing.rs
+@@ -73,6 +73,14 @@ pub(super) fn fixture_with_output_rho(
+     let (sk, first, _, _) = base(&mut runner, inputs[0]);
+     let (_, second, _, _) = base(&mut runner, inputs[1]);
+     let fvk = FullViewingKey::from(&sk);
++    // Key-in-note probe: output seeds are tags of the spending keys.
++    // `NOTE_BREAK` swaps one tag for another, so the proof must fail.
++    let kd = super::key_digest(&fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap());
++    let broken = std::env::var("NOTE_BREAK").unwrap_or_default();
++    let tag = |site: &str, x: &[u8; 32]| {
++        let x = if broken == site { [0xbd; 32] } else { *x };
++        super::note_tag(&kd, &x)
++    };
+     let scopes = [Scope::External, Scope::Internal];
+     let notes: [Note; NOTES] = core::array::from_fn(|index| {
+         let note = [&first, &second][index];
+@@ -117,7 +125,7 @@ pub(super) fn fixture_with_output_rho(
+     let notes_out: [Note; NOTES] = core::array::from_fn(|index| {
+         let (_, note, _, _) = base(&mut runner, outputs[index]);
+         let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
+-        let seed = RandomSeed::from_bytes(*note.rseed().as_bytes(), &rho).unwrap();
++        let seed = RandomSeed::from_bytes(tag(["output0", "output1"][index], &super::TEST_X[index]), &rho).unwrap();
+         Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
+     });
+     let output_notes = notes_out.each_ref().map(|note| {

@@ -1,0 +1,8 @@
+# Hardware wallet key binding data
+
+Raw measurements behind the Outline note [Hardware wallet key binding](https://valargroup.getoutline.com/doc/hardware-wallet-key-binding-hPzIMcCTYy), which has the proposal, what's reused and new, and how to read these numbers.
+
+- `data/binding.json` and `data/joinsplit.json`: medians of 10 proofs, from `measure.py`.
+- `data/heap.txt`: output of `benches/hw_memory.rs`.
+- `data/joinsplit-baseline.log`: the full JoinSplit bench run.
+- `data/provenance.json`: machine, toolchain and revisions.

@@ -52,6 +52,12 @@ on top of `keystone-spend.patch` and then `originals.patch`, which adds a
   outside the proof. The JoinSplit opens a private `C`, proves it sits in a
   depth-32 registry, and proves a public key digest sits in a depth-8 tree
   whose root is inside `C`. Output in `../data/spend-linked.txt`.
+- `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
+  in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
+  folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M
+  to 11.06M slots, so the spend fits the Recovery profile at 2^24. A test
+  checks it still accepts real `zpq-blake2-160` 0.4.0 signatures and
+  rejects forgeries. Output in `../data/spend-bonsai-shrink.txt`.
 - `memory.patch`: heap counts for the in-proof Bonsai variant. Output in
   `../data/spend-bonsai-memory.txt`.
 

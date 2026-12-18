@@ -1,0 +1,1169 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5b584b8b..b3eb5fd0 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -40,7 +40,7 @@ version = "0.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
+ dependencies = [
+- "crypto-common",
++ "crypto-common 0.2.2",
+  "inout",
+ ]
+ 
+@@ -254,6 +254,15 @@ dependencies = [
+  "wyz",
+ ]
+ 
++[[package]]
++name = "blake2"
++version = "0.10.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
++dependencies = [
++ "digest",
++]
++
+ [[package]]
+ name = "blake2b_simd"
+ version = "1.0.1"
+@@ -278,6 +287,15 @@ dependencies = [
+  "cpufeatures",
+ ]
+ 
++[[package]]
++name = "block-buffer"
++version = "0.10.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
++dependencies = [
++ "generic-array",
++]
++
+ [[package]]
+ name = "block-buffer"
+ version = "0.12.1"
+@@ -442,8 +460,8 @@ version = "0.5.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+ dependencies = [
+- "block-buffer",
+- "crypto-common",
++ "block-buffer 0.12.1",
++ "crypto-common 0.2.2",
+  "inout",
+ ]
+ 
+@@ -675,6 +693,16 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7a81dae078cea95a014a339291cec439d2f232ebe854a9d672b796c6afafa9b7"
+ 
++[[package]]
++name = "crypto-common"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
++dependencies = [
++ "generic-array",
++ "typenum",
++]
++
+ [[package]]
+ name = "crypto-common"
+ version = "0.2.2"
+@@ -775,6 +803,17 @@ dependencies = [
+  "syn 1.0.109",
+ ]
+ 
++[[package]]
++name = "digest"
++version = "0.10.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
++dependencies = [
++ "block-buffer 0.10.4",
++ "crypto-common 0.1.7",
++ "subtle",
++]
++
+ [[package]]
+ name = "dirs"
+ version = "6.0.0"
+@@ -1059,6 +1098,16 @@ version = "2.0.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+ 
++[[package]]
++name = "generic-array"
++version = "0.14.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
++dependencies = [
++ "typenum",
++ "version_check",
++]
++
+ [[package]]
+ name = "getrandom"
+ version = "0.2.10"
+@@ -1870,6 +1919,7 @@ dependencies = [
+  "zcash_spec",
+  "zeroize",
+  "zip32",
++ "zpq-blake2-160",
+ ]
+ 
+ [[package]]
+@@ -2898,7 +2948,7 @@ version = "0.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+ dependencies = [
+- "crypto-common",
++ "crypto-common 0.2.2",
+  "ctutils",
+ ]
+ 
+@@ -3289,6 +3339,16 @@ version = "0.6.8"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
+ 
++[[package]]
++name = "zpq-blake2-160"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07ca987b8fa532bd7443a30e8fd5043617cf4ccbb2111ecf0e9137f13d100308"
++dependencies = [
++ "blake2",
++ "zeroize",
++]
++
+ [[package]]
+ name = "zune-core"
+ version = "0.4.12"
+diff --git a/Cargo.toml b/Cargo.toml
+index 5d311ff3..c24c1cd4 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -100,6 +100,7 @@ git = "https://github.com/zcash/halo2.git"
+ rev = "05349366226b02caa462b019ce924d10474a7646"
+ 
+ [dev-dependencies]
++zpq-blake2-160 = { version = "=0.4.0", default-features = false, features = ["sign"] }
+ criterion = "0.5"
+ hex = "0.4"
+ proptest = "1"
+@@ -186,3 +187,4 @@ debug = true
+ 
+ [profile.bench]
+ debug = true
++
+diff --git a/benches/keystone_spend.rs b/benches/keystone_spend.rs
+index b1cb82f2..310606f7 100644
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -39,6 +39,14 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+         assert!(fixture.verify(&proof));
+         verify.push(start.elapsed().as_secs_f64() * 1e3);
+     }
++    // Shrink probe: KEYSTONE_VERIFY_LOOP=n verifies one proof n more times, for profiling.
++    if let Some(n) = std::env::var("KEYSTONE_VERIFY_LOOP").ok().and_then(|s| s.parse::<usize>().ok()) {
++        let proof = fixture.prove().expect("prove");
++        eprintln!("verify loop start");
++        for _ in 0..n {
++            assert!(fixture.verify(&proof));
++        }
++    }
+     println!(
+         "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
+         fixture.packed_words(),
+@@ -48,12 +56,31 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+ }
+ 
+ fn main() {
+-    report("joinsplit", &RecoveryBenchmarkFixture::build());
+-    for extra in [KeystoneExtra::RegistryAndCommitment, KeystoneExtra::Full] {
++    // Shrink probe: KEYSTONE_VARIANTS picks variants (base, registry, full),
++    // KEYSTONE_SIZE_ONLY=1 compiles keys and reports fit without proving.
++    let variants = std::env::var("KEYSTONE_VARIANTS").unwrap_or_else(|_| "base,registry,full".into());
++    let size_only = std::env::var_os("KEYSTONE_SIZE_ONLY").is_some();
++    let want = |v: &str| variants.split(',').any(|x| x == v);
++    if want("base") {
++        let fixture = RecoveryBenchmarkFixture::build();
++        if size_only {
++            println!("joinsplit: packed_words {} columns {:?}", fixture.packed_words(), fixture.opening_columns());
++        } else {
++            report("joinsplit", &fixture);
++        }
++    }
++    for (name_v, extra) in [("registry", KeystoneExtra::RegistryAndCommitment), ("full", KeystoneExtra::Full)] {
++        if !want(name_v) {
++            continue;
++        }
+         for (name, profile) in [("Recovery profile", None), ("retuned 7-8, second fold 4, grinding 22", Some(RETUNED))] {
+             match RecoveryBenchmarkFixture::build_keystone(extra, profile) {
+                 Ok(fixture) => {
+-                    report(&format!("{extra:?}, {name}"), &fixture);
++                    if size_only {
++                        println!("{extra:?}, {name}: fits, packed_words {} columns {:?}", fixture.packed_words(), fixture.opening_columns());
++                    } else {
++                        report(&format!("{extra:?}, {name}"), &fixture);
++                    }
+                     break;
+                 }
+                 Err(e) => println!("{extra:?}, {name}: rejected: {e}"),
+diff --git a/src/circuit/recovery/proof/bonsai_probe.rs b/src/circuit/recovery/proof/bonsai_probe.rs
+index 95e878ef..c37219cc 100644
+--- a/src/circuit/recovery/proof/bonsai_probe.rs
++++ b/src/circuit/recovery/proof/bonsai_probe.rs
+@@ -1,9 +1,14 @@
+ //! Sizing probe: the Ledger Bonsai signature check from ledger-bonsai-hinoki
+ //! (`src/relation/bonsai.rs` and `bonsai/blake2.rs` at ebd03c9), ported to this
+ //! Halo 2 revision. It builds gates only and binds nothing to a field cell.
++//!
++//! Shrink probe additions: a per-component slot meter, and options (from
++//! `BONSAI_OPTS`) that keep the exact Bonsai scheme and signature format but
++//! build fewer slots. With no options the gates are the original port's.
+ 
+-use alloc::{vec, vec::Vec};
++use alloc::{string::String, vec, vec::Vec};
+ use core::array::from_fn;
++use std::{cell::RefCell, collections::BTreeMap};
+ 
+ use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder as Builder, BinaryWire as Wire};
+ 
+@@ -14,11 +19,81 @@ pub(super) const PUBLIC_KEY_BYTES: usize = 40;
+ /// Bonsai signature bytes in the regular format.
+ pub(super) const SIGNATURE_BYTES: usize = 7812;
+ /// Signing context of the Ledger benchmark.
+-const CONTEXT: &[u8; 6] = b"ZcashT";
++pub(crate) const CONTEXT: &[u8; 6] = b"ZcashT";
+ const NODE: usize = 160;
+ type Bits = Vec<Wire>;
+ type Index = [Wire; 32];
+ 
++/// Gate-count options that keep the scheme and signature format.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Opts {
++    /// Fold constants: skip swap gates whose operands are constant, skip
++    /// additions of all-zero message words, and fold constant carries.
++    pub fold: bool,
++    /// Route only the bits a later level or row still reads.
++    pub live: bool,
++    /// Hash exactly the 139 chain steps per layer instead of 191 rows.
++    pub rows: bool,
++    /// Share first-round column steps between hash calls with equal inputs.
++    pub share: bool,
++    /// Not Bonsai: a slot-count proxy for a BLAKE3-based variant. 32-bit
++    /// compressions run 7 rounds, and multi-node and message hashes chain
++    /// 64-byte blocks instead of BLAKE2b. Excluded from `all`.
++    pub b3: bool,
++}
++
++impl Opts {
++    /// Parse a comma-separated list: `fold`, `live`, `rows`, `share` or `all`.
++    pub fn parse(s: &str) -> Self {
++        let has = |k: &str| s.split(',').any(|x| x == k || x == "all");
++        Self {
++            fold: has("fold"),
++            live: has("live"),
++            rows: has("rows"),
++            share: has("share"),
++            b3: s.split(',').any(|x| x == "b3proxy"),
++        }
++    }
++
++    /// Options from the `BONSAI_OPTS` environment variable.
++    pub fn from_env() -> Self {
++        Self::parse(&std::env::var("BONSAI_OPTS").unwrap_or_default())
++    }
++}
++
++std::thread_local! {
++    static OPTS: RefCell<Opts> = RefCell::new(Opts::default());
++    static METER: RefCell<BTreeMap<String, (usize, usize)>> = RefCell::new(BTreeMap::new());
++    static SHARED: RefCell<BTreeMap<String, [[Wire; 32]; 4]>> = RefCell::new(BTreeMap::new());
++}
++
++fn opts() -> Opts {
++    OPTS.with(|o| *o.borrow())
++}
++
++/// Add `calls` and `slots` to a meter line.
++fn tally(label: &str, calls: usize, slots: usize) {
++    METER.with(|m| {
++        let mut m = m.borrow_mut();
++        let e = m.entry(label.into()).or_default();
++        e.0 += calls;
++        e.1 += slots;
++    })
++}
++
++/// Take the meter: label to (calls, slots).
++pub fn take_meter() -> BTreeMap<String, (usize, usize)> {
++    METER.with(|m| core::mem::take(&mut *m.borrow_mut()))
++}
++
++/// Run `f` and charge the slots it allocates to `label`.
++fn span<R>(g: &mut Builder, label: &str, f: impl FnOnce(&mut Builder) -> R) -> R {
++    let before = g.bit_count();
++    let r = f(g);
++    tally(label, 1, g.bit_count() - before);
++    r
++}
++
+ fn bytes(data: &[u8]) -> Bits {
+     data.iter().flat_map(|b| number::<8>(*b as u64)).collect()
+ }
+@@ -78,10 +153,51 @@ impl Position {
+     }
+ }
+ 
+-fn conditional_swap(g: &mut Builder, slots: &mut [Bits], i: usize, distance: usize, flag: &Wire) {
++/// `flag ? b : a` for one bit, with constant folding when enabled.
++fn select(g: &mut Builder, flag: &Wire, a: &Wire, b: &Wire) -> Wire {
++    let difference = g.xor(a, b).unwrap();
++    if opts().fold {
++        match (flag.constant_value(), difference.constant_value()) {
++            (Some(false), _) | (_, Some(false)) => return a.clone(),
++            (Some(true), _) => return b.clone(),
++            (None, Some(true)) => return g.derive(g.xor(a, flag).unwrap()).unwrap(),
++            (None, None) => {}
++        }
++    }
++    g.assign(a.clone(), Some([flag.clone(), difference])).unwrap()
++}
++
++/// Swap rows `i` and `i + distance` when `flag` is set, for the bits in `live`.
++fn conditional_swap(
++    g: &mut Builder,
++    slots: &mut [Bits],
++    i: usize,
++    distance: usize,
++    flag: &Wire,
++    live: impl Fn(usize) -> bool,
++) {
+     let (left, right) = slots.split_at_mut(i + distance);
+-    for (a, b) in left[i].iter_mut().zip(&mut right[0]) {
++    let fold = opts().fold;
++    for (bit, (a, b)) in left[i].iter_mut().zip(&mut right[0]).enumerate() {
++        if !live(bit) {
++            continue;
++        }
+         let difference = g.xor(a, b).unwrap();
++        if fold {
++            match (flag.constant_value(), difference.constant_value()) {
++                (Some(false), _) | (_, Some(false)) => continue,
++                (Some(true), _) => {
++                    core::mem::swap(a, b);
++                    continue;
++                }
++                (None, Some(true)) => {
++                    *a = g.derive(g.xor(a, flag).unwrap()).unwrap();
++                    *b = g.derive(g.xor(b, flag).unwrap()).unwrap();
++                    continue;
++                }
++                (None, None) => {}
++            }
++        }
+         let swap = g.and(flag, &difference).unwrap();
+         *a = g.derive(g.xor(a, &swap).unwrap()).unwrap();
+         *b = g.derive(g.xor(b, &swap).unwrap()).unwrap();
+@@ -93,19 +209,22 @@ struct Hashes {
+     long: State<64>,
+ }
+ impl Hashes {
+-    fn node(&self, g: &mut Builder, mut addr: Bits, data: &[Wire]) -> Bits {
++    fn node(&self, g: &mut Builder, label: &str, mut addr: Bits, data: &[Wire]) -> Bits {
+         addr.extend_from_slice(data);
+-        let mut digest = if data.len() <= 2 * NODE {
++        let before = g.bit_count();
++        let mut digest = if data.len() <= 2 * NODE || opts().b3 {
+             hash(g, self.short.clone(), 64, &addr)
+         } else {
+             hash(g, self.long.clone(), 128, &addr)
+         };
++        tally(label, 1, g.bit_count() - before);
+         digest.truncate(NODE);
+         digest
+     }
+     fn path(
+         &self,
+         g: &mut Builder,
++        label: &str,
+         pos: &Position,
+         index: &Index,
+         mut node: Bits,
+@@ -114,14 +233,16 @@ impl Hashes {
+     ) -> Bits {
+         for (level, other) in path.chunks_exact(NODE).enumerate() {
+             let mut pair = vec![Wire::constant(false); 2 * NODE];
++            let before = g.bit_count();
+             for i in 0..NODE {
+                 let delta = g.xor(&node[i], &other[i]).unwrap();
+                 let swap = g.and(&index[level], &delta).unwrap();
+                 pair[i] = g.xor(&node[i], &swap).unwrap();
+                 pair[i + NODE] = g.xor(&other[i], &swap).unwrap();
+             }
++            tally("path order swaps", 0, g.bit_count() - before);
+             let address = pos.address(kind, level + 1, &shift(index, level + 1));
+-            node = self.node(g, address, &pair);
++            node = self.node(g, label, address, &pair);
+         }
+         node
+     }
+@@ -130,13 +251,14 @@ impl Hashes {
+         for (tree, proof) in signature.chunks_exact(11 * NODE).enumerate() {
+             let mut index = extract(digest, 10 * tree, 10);
+             index[10..].clone_from_slice(&number::<22>(tree as u64));
+-            let leaf = self.node(g, pos.address(3, 0, &index), &proof[..NODE]);
+-            roots.extend(self.path(g, pos, &index, leaf, &proof[NODE..], 3));
++            let leaf = self.node(g, "FORS leaf F (BLAKE2s)", pos.address(3, 0, &index), &proof[..NODE]);
++            roots.extend(self.path(g, "FORS path H (BLAKE2s)", pos, &index, leaf, &proof[NODE..], 3));
+         }
+-        self.node(g, pos.address(4, 0, &number(0)), &roots)
++        self.node(g, "FORS roots T (BLAKE2b)", pos.address(4, 0, &number(0)), &roots)
+     }
+ 
+-    fn wots(
++    /// Digit hash, digit-sum check and leading-bit check shared by both chain layouts.
++    fn digits(
+         &self,
+         g: &mut Builder,
+         pos: &Position,
+@@ -147,10 +269,29 @@ impl Hashes {
+     ) -> Bits {
+         let addr = pos.address(0, 0, &number(0));
+         let block = [seed, &addr, message, &signature[..32]].concat();
++        let before = g.bit_count();
+         let digits = hash(g, initial::<32>(b"ZPQWOTv1"), 0, &block);
++        tally("WOTS digit hash G (2x BLAKE2s)", 1, g.bit_count() - before);
+         checks.push(digits[7].clone());
++        digits
++    }
++
++    fn wots(
++        &self,
++        g: &mut Builder,
++        pos: &Position,
++        seed: &[Wire],
++        message: &[Wire],
++        signature: &[Wire],
++        checks: &mut Bits,
++    ) -> Bits {
++        let digits = self.digits(g, pos, seed, message, signature, checks);
++        if opts().rows {
++            return self.wots_rows(g, pos, &digits, signature, checks);
++        }
+         // The 53 digits must sum to 232, so exactly 53 * 7 - 232 = 139
+         // chain steps remain. A nine-bit accumulator fits even invalid sums.
++        let before = g.bit_count();
+         let mut offset = number::<9>(0);
+         let mut slots = Vec::new();
+         for (chain, value) in signature[32..].chunks_exact(NODE).enumerate() {
+@@ -173,24 +314,28 @@ impl Hashes {
+         for (a, b) in offset.iter().zip(number::<9>(139)) {
+             checks.push(g.xor(a, &b).unwrap());
+         }
++        tally("WOTS digit sum and offsets", 0, g.bit_count() - before);
+ 
+         // Insert 7-digit empty rows after each start, using private prefix
+         // offsets. Rounded-down offsets stay nondecreasing at every bit, so
+         // destinations of starts stay ordered. Moving rightmost first frees
+         // the destination before it is needed. Zero rows have zero offset.
++        let before = g.bit_count();
+         let mut sentinel = vec![Wire::constant(false); 18 + NODE];
+         sentinel[..8].clone_from_slice(&offset[..8]);
+         slots.push(sentinel);
+         slots.resize(53 + 139 + 1, vec![Wire::constant(false); 18 + NODE]);
++        let live = opts().live;
+         let mut switches = Vec::new();
+         for bit in (0..8).rev() {
+             let distance = 1 << bit;
+             for i in (0..slots.len() - distance).rev() {
+                 let move_right = slots[i][bit].clone();
+-                conditional_swap(g, &mut slots, i, distance, &move_right);
++                conditional_swap(g, &mut slots, i, distance, &move_right, |b| !live || b < bit || b >= 8);
+                 switches.push((i, distance, move_right));
+             }
+         }
++        tally("WOTS route chain starts in", 0, g.bit_count() - before);
+ 
+         // Each row either starts a chain or advances its predecessor. The
+         // extra final row receives the last endpoint. Both branches are
+@@ -208,49 +353,221 @@ impl Hashes {
+                 let mut address = pos.address(0, 0, &number(0));
+                 address[17 * 8..17 * 8 + 6].clone_from_slice(&chain);
+                 address[21 * 8..21 * 8 + 3].clone_from_slice(&step);
+-                node = self.node(g, address, &node);
++                node = self.node(g, "WOTS chain F (BLAKE2s)", address, &node);
++                let before = g.bit_count();
+                 step = add(g, &step, &number(1));
++                tally("WOTS row muxes and counters", 0, g.bit_count() - before);
+             }
++            let before = g.bit_count();
+             for (wire, start) in chain
+                 .iter_mut()
+                 .chain(&mut step)
+                 .chain(&mut node)
+                 .zip(&row[9..])
+             {
+-                let delta = g.xor(wire, start).unwrap();
+-                *wire = g
+-                    .assign(wire.clone(), Some([row[8].clone(), delta]))
+-                    .unwrap();
++                *wire = select(g, &row[8], wire, start);
+             }
++            tally("WOTS row muxes and counters", 0, g.bit_count() - before);
+         }
+         // The state immediately before each start is the preceding
+         // endpoint. Undo exactly the switches used to insert the slots.
++        let before = g.bit_count();
+         for (i, distance, flag) in switches.iter().rev() {
+-            conditional_swap(g, &mut outputs, *i, *distance, flag);
++            conditional_swap(g, &mut outputs, *i, *distance, flag, |_| true);
+         }
++        tally("WOTS route endpoints out", 0, g.bit_count() - before);
+         let endpoints = outputs[1..=53].concat();
+-        self.node(g, pos.address(1, 0, &number(0)), &endpoints)
++        self.node(g, "WOTS endpoints T (BLAKE2b)", pos.address(1, 0, &number(0)), &endpoints)
++    }
++
++    /// The same one-time public key, hashing only the 139 chain steps.
++    ///
++    /// Chains with digit 7 need no step. They are first compacted out, the
++    /// rest are spread so that chain `c` starts at row `sum_{j<c} (7 - d_j)`,
++    /// and each of the 139 rows hashes either a chain start or the previous
++    /// row's output. Endpoints return through the same switches in reverse,
++    /// and a digit-7 chain's endpoint is its signature value.
++    fn wots_rows(
++        &self,
++        g: &mut Builder,
++        pos: &Position,
++        digits: &[Wire],
++        signature: &[Wire],
++        checks: &mut Bits,
++    ) -> Bits {
++        const CHAINS: usize = 53;
++        const STEPS: usize = 139;
++        // Row layout: [shift bits | start | chain (6) | digit (3) | value (160)].
++        const Z_BITS: usize = 6;
++        const E_BITS: usize = 8;
++        let before = g.bit_count();
++        let values: Vec<&[Wire]> = signature[32..].chunks_exact(NODE).collect();
++        let mut offset = number::<9>(0);
++        let mut zeros = number::<6>(0);
++        let mut spread = number::<8>(0);
++        let mut kept = Vec::new();
++        let mut rows = Vec::new();
++        for (chain, value) in values.iter().enumerate() {
++            let digit = extract(digits, 1 + 3 * chain, 3);
++            // s = 7 - d, the steps this chain needs.
++            let steps: [Wire; 3] = from_fn(|i| g.xor(&digit[i], &Wire::constant(true)).unwrap());
++            let both = g.and(&digit[0], &digit[1]).unwrap();
++            let full = g.and(&both, &digit[2]).unwrap(); // d == 7, so no steps
++            let keep = g.xor(&full, &Wire::constant(true)).unwrap();
++            let keep_word: [Wire; 9] = from_fn(|i| if i < 3 { steps[i].clone() } else { Wire::constant(false) });
++            // Rows keep their compaction shift and spread only when kept.
++            let z_shift: Vec<Wire> = zeros[..Z_BITS].iter().map(|b| g.and(b, &keep).unwrap()).collect();
++            let e_shift: Vec<Wire> = spread.iter().map(|b| g.and(b, &keep).unwrap()).collect();
++            let mut row = z_shift;
++            row.extend(e_shift);
++            row.push(keep.clone());
++            row.extend(number::<6>(chain as u64));
++            row.extend_from_slice(&digit[..3]);
++            row.extend_from_slice(value);
++            rows.push(row);
++            kept.push(keep.clone());
++            offset = add(g, &offset, &keep_word);
++            // zeros += full
++            let inc: [Wire; 6] = from_fn(|i| if i == 0 { full.clone() } else { Wire::constant(false) });
++            zeros = add(g, &zeros, &inc);
++            // spread += s - keep, as s + 7 * keep mod 8 widened to 8 bits.
++            let k3: [Wire; 3] = from_fn(|_| keep.clone());
++            let less = add(g, &steps, &k3);
++            let less8: [Wire; 8] = from_fn(|i| if i < 3 { less[i].clone() } else { Wire::constant(false) });
++            spread = add(g, &spread, &less8);
++        }
++        for (a, b) in offset.iter().zip(number::<9>(139)) {
++            checks.push(g.xor(a, &b).unwrap());
++        }
++        // The sentinel moves with the kept rows, starts nothing, and lands
++        // after the last step.
++        let mut sentinel = zeros[..Z_BITS].to_vec();
++        sentinel.extend(spread.iter().cloned());
++        sentinel.resize(Z_BITS + E_BITS + 1 + 6 + 3 + NODE, Wire::constant(false));
++        rows.push(sentinel);
++        tally("WOTS digit sum and offsets", 0, g.bit_count() - before);
++
++        let live = opts().live;
++        // Stage 1: compact kept rows to the front, lowest shift bit first,
++        // each row moving left when its own shift bit is set.
++        let before = g.bit_count();
++        let mut compact = Vec::new();
++        for bit in 0..Z_BITS {
++            let distance = 1 << bit;
++            for i in 0..rows.len() - distance {
++                let move_left = rows[i + distance][bit].clone();
++                conditional_swap(g, &mut rows, i, distance, &move_left, |b| !live || b > bit);
++                compact.push((i, distance, move_left));
++            }
++        }
++        tally("WOTS route chain starts in", 0, g.bit_count() - before);
++
++        // Stage 2: spread the kept rows over the step rows, highest bit first.
++        let before = g.bit_count();
++        let mut slots: Vec<Bits> = rows.into_iter().map(|row| row[Z_BITS..].to_vec()).collect();
++        slots.resize(STEPS + 1, vec![Wire::constant(false); E_BITS + 1 + 6 + 3 + NODE]);
++        let mut spreads = Vec::new();
++        for bit in (0..E_BITS).rev() {
++            let distance = 1 << bit;
++            for i in (0..slots.len() - distance).rev() {
++                let move_right = slots[i][bit].clone();
++                conditional_swap(g, &mut slots, i, distance, &move_right, |b| !live || b < bit || b >= E_BITS);
++                spreads.push((i, distance, move_right));
++            }
++        }
++        tally("WOTS route chain starts in", 0, g.bit_count() - before);
++
++        // Stage 3: every row hashes one step, of its own start or of the
++        // previous row's output.
++        let mut chain = number::<6>(0).to_vec();
++        let mut step = number::<3>(0).to_vec();
++        let mut node = vec![Wire::constant(false); NODE];
++        let mut outputs = vec![node.clone()];
++        for row in &slots[..STEPS] {
++            let before = g.bit_count();
++            let start = &row[E_BITS];
++            let next: [Wire; 3] = add(g, &from_fn(|i| step[i].clone()), &number(1));
++            let starts = &row[E_BITS + 1..];
++            let current: Vec<Wire> = chain.iter().chain(&next).chain(&node).cloned().collect();
++            let selected: Vec<Wire> = current
++                .iter()
++                .zip(starts)
++                .map(|(wire, start_value)| select(g, start, wire, start_value))
++                .collect();
++            chain = selected[..6].to_vec();
++            step = selected[6..9].to_vec();
++            let input = selected[9..].to_vec();
++            tally("WOTS row muxes and counters", 0, g.bit_count() - before);
++            let mut address = pos.address(0, 0, &number(0));
++            address[17 * 8..17 * 8 + 6].clone_from_slice(&chain);
++            address[21 * 8..21 * 8 + 3].clone_from_slice(&step);
++            node = self.node(g, "WOTS chain F (BLAKE2s)", address, &input);
++            outputs.push(node.clone());
++        }
++
++        // Stage 4: route endpoints back. After undoing the spread, the
++        // value at kept rank k + 1 is the endpoint of kept rank k.
++        let before = g.bit_count();
++        for (i, distance, flag) in spreads.iter().rev() {
++            conditional_swap(g, &mut outputs, *i, *distance, flag, |_| true);
++        }
++        let mut ends: Vec<Bits> = outputs[1..=CHAINS + 1].to_vec();
++        for (i, distance, flag) in compact.iter().rev() {
++            conditional_swap(g, &mut ends, *i, *distance, flag, |_| true);
++        }
++        tally("WOTS route endpoints out", 0, g.bit_count() - before);
++        let before = g.bit_count();
++        let endpoints: Vec<Wire> = (0..CHAINS)
++            .flat_map(|c| {
++                let keep = kept[c].clone();
++                let end = ends[c].clone();
++                let value = values[c].to_vec();
++                value
++                    .into_iter()
++                    .zip(end)
++                    .map(|(v, e)| select(g, &keep, &v, &e))
++                    .collect::<Vec<_>>()
++            })
++            .collect();
++        tally("WOTS row muxes and counters", 0, g.bit_count() - before);
++        self.node(g, "WOTS endpoints T (BLAKE2b)", pos.address(1, 0, &number(0)), &endpoints)
+     }
+ }
+ 
+ /// Gates that check a Bonsai signature on `tx`, returning a bit set when it fails.
+ pub(super) fn verify_signature(g: &mut Builder, tx: &[Wire], pk: &[Wire], sig: &[Wire]) -> Wire {
++    verify_signature_with(g, tx, pk, sig, Opts::from_env())
++}
++
++/// [`verify_signature`] with explicit options.
++pub(crate) fn verify_signature_with(
++    g: &mut Builder,
++    tx: &[Wire],
++    pk: &[Wire],
++    sig: &[Wire],
++    options: Opts,
++) -> Wire {
++    OPTS.with(|o| *o.borrow_mut() = options);
++    SHARED.with(|s| s.borrow_mut().clear());
++    let start = g.bit_count();
+     let (seed, root) = pk.split_at(NODE);
+     let (r, rest) = sig.split_at(NODE);
+     let header = bytes(&[0, CONTEXT.len() as u8]);
+     let message = [r, pk, &header, &bytes(CONTEXT), tx].concat();
+-    let inner = hash(g, initial::<64>(b"ZPQMSGv1\0\0\0\0\0\0\0\0"), 0, &message);
+-    let digest = hash(
+-        g,
+-        initial::<64>(b"ZPQDGSv1\0\0\0\0\0\0\0\0"),
+-        0,
+-        &[r, seed, &inner].concat(),
+-    );
++    let digest = span(g, "message digest I, D (2x BLAKE2b)", |g| {
++        let inner = hash(g, initial::<64>(b"ZPQMSGv1\0\0\0\0\0\0\0\0"), 0, &message);
++        hash(
++            g,
++            initial::<64>(b"ZPQDGSv1\0\0\0\0\0\0\0\0"),
++            0,
++            &[r, seed, &inner].concat(),
++        )
++    });
+     let mut index = extract(&digest, 180, 32);
+-    let hashes = Hashes {
++    let hashes = span(g, "seed blocks (BLAKE2s + BLAKE2b)", |g| Hashes {
+         short: seeded(g, seed),
+         long: seeded(g, seed),
+-    };
++    });
+     let (fors, mut rest) = rest.split_at(18 * 11 * NODE);
+     let mut node = hashes.fors(g, &Position::new(0, &index, 8), &digest, fors);
+     let mut checks = Vec::new();
+@@ -260,7 +577,7 @@ pub(super) fn verify_signature(g: &mut Builder, tx: &[Wire], pk: &[Wire], sig: &
+         let (path, remaining) = tail.split_at(height * NODE);
+         rest = remaining;
+         let leaf = hashes.wots(g, &pos, seed, &node, wots, &mut checks);
+-        node = hashes.path(g, &pos, &pos.leaf, leaf, path, 2);
++        node = hashes.path(g, "hypertree path H (BLAKE2s)", &pos, &pos.leaf, leaf, path, 2);
+         index = pos.tree;
+     }
+     assert!(rest.is_empty());
+@@ -269,16 +586,89 @@ pub(super) fn verify_signature(g: &mut Builder, tx: &[Wire], pk: &[Wire], sig: &
+     }
+     // Boolean OR, not parity. Any wrong root bit, nonzero leading bit or
+     // incorrect digit sum makes the public zero limb impossible to satisfy.
+-    checks.into_iter().fold(Wire::constant(false), |bad, bit| {
+-        let delta = g.xor(&bad, &bit).unwrap();
+-        g.assign(delta, Some([bad, bit])).unwrap()
+-    })
++    let bad = span(g, "final checks", |g| {
++        checks.into_iter().fold(Wire::constant(false), |bad, bit| {
++            let delta = g.xor(&bad, &bit).unwrap();
++            g.assign(delta, Some([bad, bit])).unwrap()
++        })
++    });
++    tally("total Bonsai gates", 1, g.bit_count() - start);
++    bad
++}
++
++/// Not Bonsai: the same gadgets arranged as another hash-based scheme, for
++/// slot counts only. `heights` lists the hypertree layers bottom first, and
++/// without FORS the bottom one-time key signs the message digest directly
++/// (a stateful XMSS-style key). No signer exists for these shapes.
++pub(crate) fn verify_variant(
++    g: &mut Builder,
++    tx: &[Wire],
++    pk: &[Wire],
++    sig: &[Wire],
++    options: Opts,
++    heights: &[usize],
++    with_fors: bool,
++) -> Wire {
++    OPTS.with(|o| *o.borrow_mut() = options);
++    SHARED.with(|s| s.borrow_mut().clear());
++    let start = g.bit_count();
++    let (seed, root) = pk.split_at(NODE);
++    let (r, rest) = sig.split_at(NODE);
++    let header = bytes(&[0, CONTEXT.len() as u8]);
++    let message = [r, pk, &header, &bytes(CONTEXT), tx].concat();
++    let digest = span(g, "message digest", |g| {
++        if options.b3 {
++            let inner = hash(g, initial::<32>(b"ZPQMSGv1"), 0, &message);
++            let mut d = hash(g, initial::<32>(b"ZPQDGSv1"), 0, &[r, seed, &inner].concat());
++            // Pad to the 512 bits the digest parser reads.
++            d.resize(512, Wire::constant(false));
++            d
++        } else {
++            let inner = hash(g, initial::<64>(b"ZPQMSGv1\0\0\0\0\0\0\0\0"), 0, &message);
++            hash(g, initial::<64>(b"ZPQDGSv1\0\0\0\0\0\0\0\0"), 0, &[r, seed, &inner].concat())
++        }
++    });
++    let mut index = extract(&digest, 180, 32);
++    let hashes = span(g, "seed blocks", |g| Hashes {
++        short: seeded(g, seed),
++        long: seeded(g, seed),
++    });
++    let mut rest = rest;
++    let mut node = if with_fors {
++        let (fors, tail) = rest.split_at(18 * 11 * NODE);
++        rest = tail;
++        hashes.fors(g, &Position::new(0, &index, heights[0]), &digest, fors)
++    } else {
++        digest[..NODE].to_vec()
++    };
++    let mut checks = Vec::new();
++    for (layer, &height) in heights.iter().enumerate() {
++        let pos = Position::new(layer as u8, &index, height);
++        let (wots, tail) = rest.split_at(32 + 53 * NODE);
++        let (path, remaining) = tail.split_at(height * NODE);
++        rest = remaining;
++        let leaf = hashes.wots(g, &pos, seed, &node, wots, &mut checks);
++        node = hashes.path(g, "hypertree path H (BLAKE2s)", &pos, &pos.leaf, leaf, path, 2);
++        index = pos.tree;
++    }
++    assert!(rest.is_empty());
++    for (a, b) in node.iter().zip(root) {
++        checks.push(g.xor(a, b).unwrap());
++    }
++    let bad = span(g, "final checks", |g| {
++        checks.into_iter().fold(Wire::constant(false), |bad, bit| {
++            let delta = g.xor(&bad, &bit).unwrap();
++            g.assign(delta, Some([bad, bit])).unwrap()
++        })
++    });
++    tally("total gates", 1, g.bit_count() - start);
++    bad
+ }
+ 
+ /// Full-output BLAKE2s and BLAKE2b. All node truncation happens after compression.
+ mod blake2 {
+-    use alloc::vec::Vec;
+-    use super::{from_fn, Builder, Wire};
++    use super::{from_fn, opts, tally, Builder, Wire, SHARED};
++    use alloc::{format, vec::Vec};
+     const SIGMA: [[u8; 16]; 10] = [
+         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+         [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+@@ -339,14 +729,28 @@ mod blake2 {
+         }
+         h
+     }
++    /// Ripple-carry addition. With `fold`, carries whose inputs are all
++    /// constant, or whose product has a constant factor, take no slot.
+     pub fn add<const W: usize>(g: &mut Builder, a: &Word<W>, b: &Word<W>) -> Word<W> {
++        let fold = opts().fold;
+         let mut carry = Wire::constant(false);
+         from_fn(|i| {
+             let p = g.xor(&a[i], &b[i]).unwrap();
+             let sum = g.xor(&p, &carry).unwrap();
+             if i + 1 < W {
+                 let other = g.xor(&a[i], &carry).unwrap();
+-                carry = g.assign(a[i].clone(), Some([p, other])).unwrap();
++                carry = if fold && (p.constant_value().is_some() || other.constant_value().is_some()) {
++                    // maj(a, b, c) = a + (a + b)(a + c): a constant factor
++                    // makes it affine, so no product slot is needed.
++                    match (p.constant_value(), other.constant_value()) {
++                        (Some(false), _) | (_, Some(false)) => a[i].clone(),
++                        (Some(true), _) => g.derive(g.xor(&a[i], &other).unwrap()).unwrap(),
++                        (_, Some(true)) => g.derive(g.xor(&a[i], &p).unwrap()).unwrap(),
++                        _ => unreachable!(),
++                    }
++                } else {
++                    g.assign(a[i].clone(), Some([p, other])).unwrap()
++                };
+             }
+             g.derive(sum).unwrap()
+         })
+@@ -357,6 +761,9 @@ mod blake2 {
+             a[j].clone().xor(&b[j]).unwrap()
+         })
+     }
++    fn is_zero<const W: usize>(w: &Word<W>) -> bool {
++        w.iter().all(|b| b.constant_value() == Some(false))
++    }
+     fn compress<const W: usize>(
+         g: &mut Builder,
+         h: &State<W>,
+@@ -365,6 +772,8 @@ mod blake2 {
+         last: bool,
+     ) -> State<W> {
+         assert!(bits.len() <= 16 * W);
++        let before = g.bit_count();
++        let o = opts();
+         let m: [Word<W>; 16] = from_fn(|i| {
+             from_fn(|j| {
+                 bits.get(i * W + j)
+@@ -389,13 +798,32 @@ mod blake2 {
+         } else {
+             [(32, 24), (16, 63)]
+         };
+-        for round in 0..if W == 32 { 10 } else { 12 } {
++        for round in 0..if W == 32 { if o.b3 { 7 } else { 10 } } else { 12 } {
+             let order = SIGMA[round % 10];
+             for (i, [a, b, c, d]) in LANES.into_iter().enumerate() {
++                // First-round column steps read only the chaining value,
++                // constants and two message words: identical inputs give
++                // identical outputs, so build them once.
++                let key = (o.share && W == 32 && round == 0 && i < 4).then(|| {
++                    format!(
++                        "{count}{last}{:?}{:?}{:?}{:?}{:?}{:?}",
++                        v[a], v[b], v[c], v[d], m[order[2 * i] as usize], m[order[2 * i + 1] as usize]
++                    )
++                });
++                if let Some(key) = &key {
++                    if let Some(out) = SHARED.with(|s| s.borrow().get(key).cloned()) {
++                        let [na, nb, nc, nd] = out;
++                        v[a] = from_fn(|k| na[k].clone());
++                        v[b] = from_fn(|k| nb[k].clone());
++                        v[c] = from_fn(|k| nc[k].clone());
++                        v[d] = from_fn(|k| nd[k].clone());
++                        continue;
++                    }
++                }
+                 for (half, (s, t)) in rotations.into_iter().enumerate() {
+                     let ab = add(g, &v[a], &v[b]);
+                     let index = order[2 * i + half] as usize;
+-                    v[a] = if index * W >= bits.len() {
++                    v[a] = if index * W >= bits.len() || (o.fold && is_zero(&m[index])) {
+                         ab
+                     } else {
+                         add(g, &ab, &m[index])
+@@ -404,9 +832,19 @@ mod blake2 {
+                     v[c] = add(g, &v[c], &v[d]);
+                     v[b] = xor(&v[b], &v[c], t);
+                 }
++                if let Some(key) = key {
++                    let out: [[Wire; 32]; 4] = [a, b, c, d].map(|x| from_fn(|k| v[x][k].clone()));
++                    SHARED.with(|s| s.borrow_mut().insert(key, out));
++                }
+             }
+         }
+-        from_fn(|i| xor(&h[i], &xor(&v[i], &v[i + 8], 0), 0).map(|b| g.derive(b).unwrap()))
++        let out = from_fn(|i| xor(&h[i], &xor(&v[i], &v[i + 8], 0), 0).map(|b| g.derive(b).unwrap()));
++        tally(
++            if W == 32 { "  (per BLAKE2s compression)" } else { "  (per BLAKE2b compression)" },
++            1,
++            g.bit_count() - before,
++        );
++        out
+     }
+     pub fn seeded<const W: usize>(g: &mut Builder, seed: &[Wire]) -> State<W> {
+         compress(g, &initial(&[]), seed, 2 * W, false)
+@@ -428,3 +866,129 @@ mod blake2 {
+         h.into_iter().flatten().collect()
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use halo2_proofs::plonk::hinoki::BinaryCircuitBuilder;
++    use zpq_blake2_160::{KeyMode, SigningKey};
++
++    /// Deterministic test bytes.
++    fn fill(state: &mut u64, out: &mut [u8]) {
++        for b in out {
++            *state ^= *state << 13;
++            *state ^= *state >> 7;
++            *state ^= *state << 17;
++            *b = *state as u8;
++        }
++    }
++
++    fn to_bits(data: &[u8]) -> Vec<bool> {
++        data.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 != 0)).collect()
++    }
++
++    /// Build the check, evaluate it on `(tx, pk, sig)` and return the failure bit.
++    fn evaluate(options: Opts, tx: &[u8; 32], pk: &[u8], sig: &[u8]) -> (bool, usize) {
++        let mut g = BinaryCircuitBuilder::new();
++        let txw: Vec<_> = (0..256).map(|_| g.input().unwrap()).collect();
++        let pkw: Vec<_> = (0..8 * PUBLIC_KEY_BYTES).map(|_| g.input().unwrap()).collect();
++        let sigw: Vec<_> = (0..8 * SIGNATURE_BYTES).map(|_| g.input().unwrap()).collect();
++        let bad = verify_signature_with(&mut g, &txw, &pkw, &sigw, options);
++        let slots = g.bit_count();
++        let index = g.wire_index(&bad).unwrap();
++        let circuit = g.build();
++        let inputs: Vec<bool> = [to_bits(tx), to_bits(pk), to_bits(sig)].concat();
++        let values = circuit.evaluate(&inputs).unwrap();
++        (values[index], slots)
++    }
++
++    /// Every option set accepts real Bonsai signatures from the 0.4.0 signer
++    /// and rejects a one-bit change in each signature part.
++    #[test]
++    fn options_keep_bonsai_verification() {
++        let mut rng = 0x1234_5678_9abc_def1_u64;
++        let mut secret = [0u8; 40];
++        let mut pk_seed = [0u8; 20];
++        fill(&mut rng, &mut secret);
++        fill(&mut rng, &mut pk_seed);
++        let key = SigningKey::from_seed(KeyMode::Regular, &mut secret, pk_seed);
++        let pk = key.public_key();
++        let runs: usize = std::env::var("BONSAI_TEST_SIGS").ok().and_then(|s| s.parse().ok()).unwrap_or(3);
++        for case in 0..runs {
++            let mut tx = [0u8; 32];
++            fill(&mut rng, &mut tx);
++            let sig = key.sign(&tx, CONTEXT).unwrap();
++            assert!(zpq_blake2_160::verify(&pk, &tx, CONTEXT, &sig));
++            for options in ["", "fold", "fold,live", "rows", "all"] {
++                let (bad, slots) = evaluate(Opts::parse(options), &tx, &pk, &sig);
++                std::eprintln!("case {case} opts '{options}': slots {slots} bad {bad}");
++                assert!(!bad, "valid signature rejected with '{options}'");
++                if case == 0 {
++                    // Flip one bit in R, a FORS secret, a WOTS value of each layer and the root.
++                    for at in [3, 20 + 5, 20 + 3960 + 4 + 21 * 20, 20 + 3960 + 1064 + 160 + 4 + 40 * 20 + 7, 20 + 3960 + 2 * (1064 + 160) + 4 + 52 * 20] {
++                        let mut forged = sig.clone();
++                        forged[at] ^= 0x10;
++                        assert!(!zpq_blake2_160::verify(&pk, &tx, CONTEXT, &forged));
++                        assert!(evaluate(Opts::parse(options), &tx, &pk, &forged).0, "forgery accepted at {at} with '{options}'");
++                    }
++                    let mut other = tx;
++                    other[0] ^= 1;
++                    assert!(evaluate(Opts::parse(options), &other, &pk, &sig).0);
++                }
++            }
++        }
++    }
++
++    /// Print the slot meter for each option set (no proving).
++    #[test]
++    #[ignore]
++    fn meter_report() {
++        for options in ["", "rows", "fold", "share", "rows,fold,live", "all"] {
++            let mut g = BinaryCircuitBuilder::new();
++            let txw: Vec<_> = (0..256).map(|_| g.input().unwrap()).collect();
++            let pkw: Vec<_> = (0..8 * PUBLIC_KEY_BYTES).map(|_| g.input().unwrap()).collect();
++            let sigw: Vec<_> = (0..8 * SIGNATURE_BYTES).map(|_| g.input().unwrap()).collect();
++            let _ = take_meter();
++            verify_signature_with(&mut g, &txw, &pkw, &sigw, Opts::parse(options));
++            std::eprintln!("== opts '{options}': builder slots {}", g.bit_count());
++            for (label, (calls, slots)) in take_meter() {
++                std::eprintln!("   {label:<40} calls {calls:>5} slots {slots:>10}");
++            }
++        }
++    }
++
++    /// Slot counts for other scheme shapes built from the same gadgets.
++    #[test]
++    #[ignore]
++    fn variant_report() {
++        let shapes: [(&str, &[usize], bool); 6] = [
++            ("Bonsai shape, 3 layers 8/8/16 + FORS", &[8, 8, 16], true),
++            ("2 layers 16/16 + FORS", &[16, 16], true),
++            ("1 layer 12 + FORS (stateless, budgeted)", &[12], true),
++            ("stateful 1 layer 16, no FORS", &[16], false),
++            ("stateful 1 layer 12, no FORS", &[12], false),
++            ("stateful 2 layers 10/10, no FORS", &[10, 10], false),
++        ];
++        for options in ["all", "all,b3proxy"] {
++            for (name, heights, fors) in shapes {
++                let sig_bits = NODE
++                    + if fors { 18 * 11 * NODE } else { 0 }
++                    + heights.iter().map(|h| 32 + 53 * NODE + h * NODE).sum::<usize>();
++                let mut g = BinaryCircuitBuilder::new();
++                let txw: Vec<_> = (0..256).map(|_| g.input().unwrap()).collect();
++                let pkw: Vec<_> = (0..8 * PUBLIC_KEY_BYTES).map(|_| g.input().unwrap()).collect();
++                let sigw: Vec<_> = (0..sig_bits).map(|_| g.input().unwrap()).collect();
++                let _ = take_meter();
++                verify_variant(&mut g, &txw, &pkw, &sigw, Opts::parse(options), heights, fors);
++                let meter = take_meter();
++                std::eprintln!(
++                    "variant opts '{options}' {name}: gates {} + tx/sig inputs {} = {} (sig {} bytes)",
++                    meter["total gates"].1,
++                    256 + sig_bits,
++                    meter["total gates"].1 + 256 + sig_bits,
++                    sig_bits / 8
++                );
++            }
++        }
++    }
++}
+diff --git a/src/circuit/recovery/proof/keystone_probe.rs b/src/circuit/recovery/proof/keystone_probe.rs
+index b390fbd8..c83a745f 100644
+--- a/src/circuit/recovery/proof/keystone_probe.rs
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -3,6 +3,10 @@
+ //! and check a Bonsai signature on the sighash. Nothing is bound to a field
+ //! cell, so any witness bits satisfy them, and proving cost doesn't depend on
+ //! the witness values.
++//!
++//! Shrink probe: `KEYSTONE_REGISTRY_DEPTH` sets the registry depth (default
++//! 32), and `KEYSTONE_PK_IN_C=1` puts the 40-byte Bonsai key into `C`
++//! directly instead of its BLAKE2b digest. Both print slot counts.
+ 
+ use alloc::vec::Vec;
+ use core::array;
+@@ -32,25 +36,42 @@ fn inputs(g: &mut BinaryCircuitBuilder, n: usize, count: &mut usize) -> Result<V
+ 
+ /// Add the chosen spend-side gates and return how many inputs they allocated.
+ pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<usize, &'static str> {
++    let depth: usize = std::env::var("KEYSTONE_REGISTRY_DEPTH")
++        .ok()
++        .and_then(|s| s.parse().ok())
++        .unwrap_or(DEPTH)
++        .min(DEPTH);
++    let pk_in_c = std::env::var_os("KEYSTONE_PK_IN_C").is_some();
++    let start = g.bit_count();
+     let mut count = 0;
+     // The commitment and registry hashes use word additions, as the
+     // JoinSplit's own membership paths do.
+     *g = core::mem::take(g).with_word_additions(0, 4_000);
+ 
+     let pk = inputs(g, 8 * PUBLIC_KEY_BYTES, &mut count)?;
+-    let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
++    let before = g.bit_count();
++    let key_bits: Vec<BinaryWire> = if pk_in_c {
++        pk.clone()
++    } else {
++        let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
++        digest.iter().take(4).flatten().cloned().collect()
++    };
++    let key_digest = g.bit_count() - before;
+     let r = inputs(g, 256, &mut count)?;
+     let keys = inputs(g, 3 * 256, &mut count)?;
+     let mut message = r;
+     message.extend((0..8).map(|bit| BinaryWire::constant(0xfe_u8 >> bit & 1 != 0)));
+     message.extend(keys);
+-    message.extend(digest.iter().take(4).flatten().cloned());
++    message.extend(key_bits);
++    let before = g.bit_count();
+     let commitment = blake2b(g, b"Zcash_ExpandSeed", &message)?;
++    let commit = g.bit_count() - before;
+ 
++    let before = g.bit_count();
+     let bits: Vec<_> = commitment.iter().flatten().cloned().collect();
+     let leaf = array::from_fn(|w| array::from_fn(|b| bits[w * 32 + b].clone()));
+     let mut node = derive_key_block(g, "Zcash Keystone registry leaf v1", &leaf)?;
+-    for level in 0..DEPTH {
++    for level in 0..depth {
+         let direction = inputs(g, 1, &mut count)?.remove(0);
+         let sibling = inputs(g, 256, &mut count)?;
+         let mut block: [[BinaryWire; 32]; 16] = array::from_fn(|_| array::from_fn(|_| BinaryWire::default()));
+@@ -65,11 +86,37 @@ pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<
+         }
+         node = derive_key_block(g, &node_context(level), &block)?;
+     }
++    let registry = g.bit_count() - before;
++    std::eprintln!(
++        "keystone parts: key digest {key_digest} commitment C {commit} registry leaf + depth {depth} path {registry} (inputs included in each), all registry+C {}",
++        g.bit_count() - start
++    );
+ 
+     if matches!(extra, KeystoneExtra::Full) {
+         let tx = inputs(g, 256, &mut count)?;
++        let options = bonsai_probe::Opts::from_env();
++        // Not Bonsai: BONSAI_SHAPE="16" or "12,fors" builds another scheme
++        // shape from the same gadgets (see `verify_variant`).
++        if let Ok(shape) = std::env::var("BONSAI_SHAPE") {
++            let fors = shape.split(',').any(|x| x == "fors");
++            let heights: Vec<usize> = shape.split(',').filter_map(|x| x.parse().ok()).collect();
++            let sig_bits = 160
++                + if fors { 18 * 11 * 160 } else { 0 }
++                + heights.iter().map(|h| 32 + 53 * 160 + h * 160).sum::<usize>();
++            let sig = inputs(g, sig_bits, &mut count)?;
++            let before = g.bit_count();
++            bonsai_probe::verify_variant(g, &tx, &pk, &sig, options, &heights, fors);
++            std::eprintln!("variant shape {shape} opts {options:?}: {} gates, signature {} bytes", g.bit_count() - before, sig_bits / 8);
++            let _ = bonsai_probe::take_meter();
++            return Ok(count);
++        }
+         let sig = inputs(g, 8 * SIGNATURE_BYTES, &mut count)?;
++        let before = g.bit_count();
+         bonsai_probe::verify_signature(g, &tx, &pk, &sig);
++        std::eprintln!("bonsai opts {options:?}: {} slots (gates only; tx and signature inputs add {})", g.bit_count() - before, 256 + 8 * SIGNATURE_BYTES);
++        for (label, (calls, slots)) in bonsai_probe::take_meter() {
++            std::eprintln!("  bonsai meter {label:<40} calls {calls:>5} slots {slots:>10}");
++        }
+     }
+     Ok(count)
+ }

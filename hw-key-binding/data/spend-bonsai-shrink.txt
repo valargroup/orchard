@@ -1,0 +1,26 @@
+13:36  up 4 days,  2:54, 1 user, load averages: 8.92 4.66 3.52
+=== all: base,registry,full
+joinsplit: packed_words 32768 columns 44/64 prove 317 ms verify 74 ms proof 63118 B
+keystone parts: key digest 30952 commitment C 68383 registry leaf + depth 32 path 395100 (inputs included in each), all registry+C 495779
+keystone RegistryAndCommitment: binary slots 1797175
+RegistryAndCommitment, Recovery profile: packed_words 65536 columns 49/128 prove 459 ms verify 94 ms proof 71262 B
+keystone parts: key digest 30952 commitment C 68383 registry leaf + depth 32 path 395100 (inputs included in each), all registry+C 495779
+bonsai opts Opts { fold: true, live: true, rows: true, share: true }: 11000380 slots (gates only; tx and signature inputs add 62752)
+keystone Full: binary slots 12860307
+Full, Recovery profile: packed_words 131072 columns 49/256 prove 1515 ms verify 522 ms proof 82002 B
+=== rows: full
+keystone parts: key digest 30952 commitment C 68383 registry leaf + depth 32 path 395100 (inputs included in each), all registry+C 495779
+bonsai opts Opts { fold: false, live: false, rows: true, share: false }: 11488267 slots (gates only; tx and signature inputs add 62752)
+keystone Full: binary slots 13348194
+Full, Recovery profile: packed_words 131072 columns 49/256 prove 1561 ms verify 542 ms proof 81778 B
+=== original port: full
+keystone parts: key digest 30952 commitment C 68383 registry leaf + depth 32 path 395100 (inputs included in each), all registry+C 495779
+bonsai opts Opts { fold: false, live: false, rows: false, share: false }: 13725304 slots (gates only; tx and signature inputs add 62752)
+keystone Full: binary slots 15585231
+compile Recovery for Hinoki: "invalid BEEP parameters"
+Full, Recovery profile: rejected: invalid BEEP parameters
+keystone parts: key digest 30952 commitment C 68383 registry leaf + depth 32 path 395100 (inputs included in each), all registry+C 495779
+bonsai opts Opts { fold: false, live: false, rows: false, share: false }: 13725304 slots (gates only; tx and signature inputs add 62752)
+keystone Full: binary slots 15585231
+Full, retuned 7-8, second fold 4, grinding 22: packed_words 262144 columns 49/512 prove 2948 ms verify 643 ms proof 82654 B
+13:39  up 4 days,  2:57, 1 user, load averages: 3.20 3.98 3.43

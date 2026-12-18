@@ -1,0 +1,292 @@
+diff --git a/halo2_proofs/src/plonk/hinoki/binary_field.rs b/halo2_proofs/src/plonk/hinoki/binary_field.rs
+index b4160ddf..906bf869 100644
+--- a/halo2_proofs/src/plonk/hinoki/binary_field.rs
++++ b/halo2_proofs/src/plonk/hinoki/binary_field.rs
+@@ -136,6 +136,7 @@ fn reduce_product([low, middle, high]: [u128; 3]) -> u128 {
+ #[inline(always)]
+ #[allow(unsafe_code)]
+ fn product_parts(left: F128, right: F128) -> [u128; 3] {
++    super::CARRYLESS_MULS.fetch_add(3, core::sync::atomic::Ordering::Relaxed);
+     use core::arch::aarch64::*;
+     use std::mem::transmute;
+ 
+@@ -163,6 +164,7 @@ fn product_parts(left: F128, right: F128) -> [u128; 3] {
+ #[inline(always)]
+ #[allow(unsafe_code)]
+ fn reduce_product([low, middle, high]: [u128; 3]) -> u128 {
++    super::CARRYLESS_MULS.fetch_add(2, core::sync::atomic::Ordering::Relaxed);
+     use core::arch::aarch64::*;
+     use std::mem::transmute;
+ 
+@@ -236,6 +238,7 @@ fn reduce(low: u128, high: u128) -> u128 {
+ #[allow(unsafe_code)]
+ #[inline(always)]
+ fn carryless(a: u64, b: u64) -> u128 {
++    super::CARRYLESS_MULS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+     // SAFETY: the aes target feature includes the AArch64 PMULL instruction.
+     unsafe { core::arch::aarch64::vmull_p64(a, b) }
+ }
+diff --git a/halo2_proofs/src/plonk/hinoki/circuit/binary_circuit/mod.rs b/halo2_proofs/src/plonk/hinoki/circuit/binary_circuit/mod.rs
+index 32152641..4583ec72 100644
+--- a/halo2_proofs/src/plonk/hinoki/circuit/binary_circuit/mod.rs
++++ b/halo2_proofs/src/plonk/hinoki/circuit/binary_circuit/mod.rs
+@@ -184,6 +184,27 @@ pub struct BinaryCircuit {
+ }
+ 
+ impl BinaryCircuit {
++    /// Heap bytes held by each part of the binary circuit, as (part, entries, bytes).
++    pub(crate) fn memory_report(&self) -> Vec<(&'static str, usize, usize)> {
++        fn vb<T>(v: &Vec<T>) -> usize {
++            v.capacity() * core::mem::size_of::<T>()
++        }
++        vec![
++            ("binary gates", self.gates.len(), vb(&self.gates)),
++            ("binary products", self.products.len(), vb(&self.products)),
++            ("binary product_factors", self.product_factors.len(), vb(&self.product_factors)),
++            ("binary derived", self.derived.len(), vb(&self.derived)),
++            ("binary derivation_steps", self.derivation_steps.len(), vb(&self.derivation_steps)),
++            ("binary wire_offsets", self.wire_offsets.len(), vb(&self.wire_offsets)),
++            ("binary wide_wire_offsets", self.wide_wire_offsets.len(), self.wide_wire_offsets.capacity() * 24),
++            ("binary wide_spans", self.wide_spans.len(), vb(&self.wide_spans)),
++            ("binary inputs", self.inputs.len(), vb(&self.inputs)),
++            ("binary bindings", self.bindings.len(), vb(&self.bindings) + self.bindings.iter().map(|b| b.context.len()).sum::<usize>()),
++            ("binary additions", self.additions.len(), vb(&self.additions)),
++            ("binary projected_constants", self.projected_constants.iter().map(Vec::len).sum(), self.projected_constants.iter().map(vb).sum()),
++        ]
++    }
++
+     fn project_constants(&self) -> [Vec<u64>; 3] {
+         let mut derived = Vec::with_capacity(self.derived.len());
+         let evaluate = |affine: &Affine, derived: &[bool]| {
+diff --git a/halo2_proofs/src/plonk/hinoki/circuit/relation/mod.rs b/halo2_proofs/src/plonk/hinoki/circuit/relation/mod.rs
+index 1345b759..9738d14f 100644
+--- a/halo2_proofs/src/plonk/hinoki/circuit/relation/mod.rs
++++ b/halo2_proofs/src/plonk/hinoki/circuit/relation/mod.rs
+@@ -421,6 +421,51 @@ pub(crate) struct Relation {
+     witness_selections: Vec<SelectionWitness>,
+ }
+ 
++impl Relation {
++    /// Heap bytes held by each part of the relation, as (part, entries, bytes), for memory probes.
++    pub(crate) fn memory_report(&self) -> Vec<(&'static str, usize, usize)> {
++        use core::mem::{size_of, size_of_val};
++        fn vb<T>(v: &Vec<T>) -> usize {
++            v.capacity() * size_of::<T>()
++        }
++        let polys: usize = self
++            .witness_polys
++            .iter()
++            .map(|p| {
++                vb(&p.linear)
++                    + vb(&p.products)
++                    + p.products
++                        .iter()
++                        .map(|f| vb(&f.left) + vb(&f.right) + vb(&f.extra) + f.extra.iter().map(vb).sum::<usize>())
++                        .sum::<usize>()
++            })
++            .sum();
++        let mut tables = std::collections::BTreeSet::new();
++        let mut table_bytes = 0;
++        for s in &self.witness_selections {
++            if tables.insert(Arc::as_ptr(&s.table) as *const u8 as usize) {
++                table_bytes += size_of_val(&*s.table) + s.table.iter().map(vb).sum::<usize>();
++            }
++        }
++        let mut out = vec![
++            ("equations", self.equations.len(), vb(&self.equations)),
++            ("products", self.products.len(), vb(&self.products) + self.products.iter().map(|p| vb(&p.factors.extra)).sum::<usize>()),
++            ("terms", self.terms.len(), vb(&self.terms)),
++            ("coefficients", self.coefficients.len(), vb(&self.coefficients)),
++            ("bit_products", self.bit_products.len(), vb(&self.bit_products)),
++            ("selections", self.selections.len(), vb(&self.selections) + self.selections.iter().map(|s| vb(&s.rows) + size_of_val(&*s.coefficients)).sum::<usize>()),
++            ("slots", self.slots.len(), vb(&self.slots)),
++            ("public", self.public.len(), vb(&self.public)),
++            ("steps", self.steps.len(), vb(&self.steps)),
++            ("witness_polys", self.witness_polys.len(), vb(&self.witness_polys) + polys),
++            ("witness_selections", self.witness_selections.len(), vb(&self.witness_selections) + self.witness_selections.iter().map(|s| vb(&s.inputs) + vb(&s.selectors)).sum::<usize>()),
++            ("selection tables (shared)", tables.len(), table_bytes),
++        ];
++        out.extend(self.binary.memory_report());
++        out
++    }
++}
++
+ struct Compiler {
+     relation: Relation,
+     widths: Vec<u8>,
+diff --git a/halo2_proofs/src/plonk/hinoki/fp64_field.rs b/halo2_proofs/src/plonk/hinoki/fp64_field.rs
+index 6920b784..7cbb0825 100644
+--- a/halo2_proofs/src/plonk/hinoki/fp64_field.rs
++++ b/halo2_proofs/src/plonk/hinoki/fp64_field.rs
+@@ -74,6 +74,7 @@ impl Mul for Fq {
+     type Output = Self;
+ 
+     fn mul(self, rhs: Self) -> Self {
++        super::INTEGER_MULS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+         Self::from_integer(u128::from(self.0) * u128::from(rhs.0))
+     }
+ }
+@@ -162,6 +163,7 @@ impl Mul for Fq2 {
+     type Output = Self;
+ 
+     fn mul(self, rhs: Self) -> Self {
++        super::INTEGER_MULS.fetch_add(4, core::sync::atomic::Ordering::Relaxed);
+         let [a, b] = self.0.map(|value| u128::from(value.0));
+         let [c, d] = rhs.0.map(|value| u128::from(value.0));
+         Self([
+diff --git a/halo2_proofs/src/plonk/hinoki/mod.rs b/halo2_proofs/src/plonk/hinoki/mod.rs
+index 2c56eb8d..efd3228a 100644
+--- a/halo2_proofs/src/plonk/hinoki/mod.rs
++++ b/halo2_proofs/src/plonk/hinoki/mod.rs
+@@ -17,3 +17,18 @@ pub use circuit::layout::CellAddress;
+ pub use circuit::synthesis::{advice_column_index, CircuitLayout};
+ pub use instance::{InstanceShape, InstanceValue};
+ pub use proof::{HinokiKey, HinokiProof, OpeningProfile};
++
++/// 64-by-64-bit carryless multiplications, for operation counts.
++pub static CARRYLESS_MULS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// 64-by-64-bit integer multiplications in fp64 and its extension, for operation counts.
++pub static INTEGER_MULS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// Called with a stage name at each prover and key-build stage, for memory probes.
++pub static STAGE_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
++
++/// Report a stage to [`STAGE_HOOK`], if one is set.
++pub(crate) fn probe(name: &str) {
++    if let Some(hook) = STAGE_HOOK.get() {
++        hook(name);
++    }
++}
+diff --git a/halo2_proofs/src/plonk/hinoki/pcs/mod.rs b/halo2_proofs/src/plonk/hinoki/pcs/mod.rs
+index afb588a7..ee44e422 100644
+--- a/halo2_proofs/src/plonk/hinoki/pcs/mod.rs
++++ b/halo2_proofs/src/plonk/hinoki/pcs/mod.rs
+@@ -309,6 +309,7 @@ impl Opening<'_> {
+         padded: &Packed,
+         committed: &CommittedWitness,
+     ) -> Option<PairedProof> {
++        crate::plonk::hinoki::probe("  opening: start");
+         let mut reduction = self.exchange(FP64_REDUCTION_DOMAIN, Wire::new());
+         let arithmetic = bitz::reduce(
+             &mut reduction,
+@@ -320,10 +321,12 @@ impl Opening<'_> {
+                 masks: &committed.binary_masks,
+             }),
+         )?;
++        crate::plonk::hinoki::probe("  opening: BitZ reduction (folds, fingerprints, GKR)");
+         let reduction = reduction.into_bytes();
+         let mut opening = self.exchange("Halo2 BitZ ring switch v1", Wire::new());
+         opening.transcript.absorb_slice(&reduction);
+         let binary = self.masked_binary_claim(&mut opening, Some(&committed.binary_masks))?;
++        crate::plonk::hinoki::probe("  opening: masked binary claim");
+         let claim = batch(&mut opening, arithmetic, binary);
+         let (weights, target) = ring_switch::reduce_masked(
+             &mut opening,
+@@ -332,6 +335,7 @@ impl Opening<'_> {
+             self.binary_masks,
+             Some((padded, &committed.binary_masks)),
+         )?;
++        crate::plonk::hinoki::probe("  opening: ring switch");
+         let claim = PackedClaim {
+             root: self.root.0,
+             binding: self.binding,
+@@ -340,6 +344,7 @@ impl Opening<'_> {
+             target,
+         };
+         let proof = beep::prove(self.policy, claim, &committed.message, &committed.oracle)?;
++        crate::plonk::hinoki::probe("  opening: BEEP proof");
+         let mut opening = opening.into_bytes();
+         opening.extend_from_slice(&proof);
+         Some(PairedProof { reduction, opening })
+diff --git a/halo2_proofs/src/plonk/hinoki/proof/keygen.rs b/halo2_proofs/src/plonk/hinoki/proof/keygen.rs
+index d824b03b..8821016c 100644
+--- a/halo2_proofs/src/plonk/hinoki/proof/keygen.rs
++++ b/halo2_proofs/src/plonk/hinoki/proof/keygen.rs
+@@ -39,7 +39,10 @@ impl HinokiKey {
+         let mut cs = ConstraintSystem::default();
+         let config = C::configure(&mut cs);
+         let data = assemble(k, cs, config, circuit).map_err(debug_error)?;
++        crate::plonk::hinoki::probe("key assemble");
+         let relation = Relation::compile_binary(&data, instance_shape, binary, true, Some(rows))?;
++        drop(data);
++        crate::plonk::hinoki::probe("key relation");
+         Self::from_relation(relation, domain, profile)
+     }
+ 
+@@ -50,8 +53,10 @@ impl HinokiKey {
+     ) -> Result<Self, String> {
+         let shape = Self::witness_shape(relation.bits, profile)?;
+         let pallas = masked_pallas::Layout::new(&relation);
++        crate::plonk::hinoki::probe("key pallas layout");
+         let (bits, opening) = fp64_bit_sumcheck::Layout::with_opening(&relation, shape, pallas)?;
+         let shape = opening.shape;
++        crate::plonk::hinoki::probe("key bit sumcheck and opening layouts");
+         let binary_arity =
+             (relation.binary.bits != 0).then(|| arity(relation.binary.products.len()));
+         let binary_masks = BinaryMasks::new(opening, binary_arity);
+@@ -59,9 +64,11 @@ impl HinokiKey {
+         if profile.final_log != 0 && beep.final_log() != profile.final_log {
+             return Err("invalid BEEP final message length".into());
+         }
++        crate::plonk::hinoki::probe("key masks and BEEP policy");
+         let digest = relation_digest(&relation);
+         let advice_selection =
+             AdviceSelection::new(relation.rows, relation.advice_len, relation.advice_cells());
++        crate::plonk::hinoki::probe("key advice selection");
+         Ok(Self {
+             relation,
+             advice_selection,
+diff --git a/halo2_proofs/src/plonk/hinoki/proof/mod.rs b/halo2_proofs/src/plonk/hinoki/proof/mod.rs
+index 84f74eff..e02c6a38 100644
+--- a/halo2_proofs/src/plonk/hinoki/proof/mod.rs
++++ b/halo2_proofs/src/plonk/hinoki/proof/mod.rs
+@@ -114,6 +114,11 @@ impl HinokiKey {
+         *h.finalize().as_bytes()
+     }
+ 
++    /// Heap bytes held by each part of the compiled relation, as (part, entries, bytes), for memory probes.
++    pub fn memory_report(&self) -> Vec<(&'static str, usize, usize)> {
++        self.relation.memory_report()
++    }
++
+     /// Check the shape and encoding of the public inputs for this circuit.
+     pub fn accepts_instance(&self, instance: &[&[Fp]]) -> bool {
+         self.relation.accepts_instance(instance)
+diff --git a/halo2_proofs/src/plonk/hinoki/proof/prover.rs b/halo2_proofs/src/plonk/hinoki/proof/prover.rs
+index b16ccdfd..cba8b1e9 100644
+--- a/halo2_proofs/src/plonk/hinoki/proof/prover.rs
++++ b/halo2_proofs/src/plonk/hinoki/proof/prover.rs
+@@ -138,6 +138,7 @@ impl HinokiKey {
+ }
+ 
+ fn stage(name: &str) {
++    crate::plonk::hinoki::probe(name);
+     if std::env::var_os("HALO2_FULL_BITZ_TRACE").is_some() {
+         let ns = std::time::SystemTime::now()
+             .duration_since(std::time::UNIX_EPOCH)
+diff --git a/halo2_proofs/src/plonk/hinoki/proof/reductions/fp64_bit_sumcheck.rs b/halo2_proofs/src/plonk/hinoki/proof/reductions/fp64_bit_sumcheck.rs
+index c1ed31f1..225afe32 100644
+--- a/halo2_proofs/src/plonk/hinoki/proof/reductions/fp64_bit_sumcheck.rs
++++ b/halo2_proofs/src/plonk/hinoki/proof/reductions/fp64_bit_sumcheck.rs
+@@ -172,16 +172,21 @@ impl Layout {
+         masks: &[[Fq2; 2]],
+         transcript: &mut Blake3Transcript,
+     ) -> Option<(Proof, Terminal)> {
++        crate::plonk::hinoki::probe("  bits: start");
+         let digit_table: Vec<_> = pallas_weights.iter().copied().map(digits).collect();
++        crate::plonk::hinoki::probe("  bits: digit table");
+         let clear = self.column_sums(&digit_table, witness);
++        crate::plonk::hinoki::probe("  bits: column sums");
+         let mask = (1 << self.column_bits) - 1;
+         let columns = std::array::from_fn(|i| clear[i] ^ (column_pads[i] & mask));
+         let (weights, mixes) = self.projection(&digit_table, &columns, transcript)?;
++        crate::plonk::hinoki::probe("  bits: projection weights");
+         let target = combine_columns(&clear, &mixes);
+         let (rounds, point, [weight, _]) = self
+             .chunks
+             .prove(&weights, witness, target, transcript, masks)
+             .ok()?;
++        crate::plonk::hinoki::probe("  bits: chunked sumcheck");
+         let proof = Proof { columns, rounds };
+         let value = proof.rounds.iter().zip(&point).fold(
+             combine_columns(&proof.columns, &mixes),

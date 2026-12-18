@@ -1,0 +1,10 @@
+PQRUN schemes=sok-sk full lowmem iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE sok-sk-full-lowmem keygen it=1 total_us=3046362 tables_us=306030
+PQTRACE sok-sk-full-lowmem sign it=1 total_us=228514152 rows=256 cols=1702 proof_bytes=983644 setup_us=5265203 masks_us=7136415 ntt_us=97850594 hash_us=76522254 constraints_us=35148433 openings_us=4149866 fri_us=24984 grind_us=1911634 phases_us=228009386 grind_tries=12969
+PQRESULT sok-sk full lowmem n=1 keygen_us=3046362 sign_us=228514152 verify_us=6256487 sig=983644 pk=328
+PQMEM stack_bytes=65536 stack_free_bytes=28768 heap_min_free_bytes=85632 psram_min_free_bytes=3330656
+PQRUN schemes=sok-sk full lowmem b3 iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE sok-sk-full-lowmem-b3 keygen it=1 total_us=3116990 tables_us=321638
+PQTRACE sok-sk-full-lowmem-b3 sign it=1 total_us=159679266 rows=256 cols=1702 proof_bytes=983644 setup_us=5319425 masks_us=7241903 ntt_us=99723316 hash_us=5632725 constraints_us=35869936 openings_us=4038097 fri_us=21677 grind_us=1293893 phases_us=159140976 grind_tries=62065
+PQRESULT sok-sk full lowmem b3 n=1 keygen_us=3116990 sign_us=159679266 verify_us=2065246 sig=983644 pk=328
+PQMEM stack_bytes=65536 stack_free_bytes=28760 heap_min_free_bytes=53696 psram_min_free_bytes=3330656

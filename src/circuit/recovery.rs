@@ -141,7 +141,7 @@ mod proof;
 mod testing;
 mod tree;
 
-pub use binding::KeyBindingBenchmarkFixture;
+pub use binding::{KeyBindingBenchmarkFixture, KeyBindingDeviceProver};
 pub use testing::RecoveryBenchmarkFixture;
 #[cfg(test)]
 mod tests;

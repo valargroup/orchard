@@ -1152,7 +1152,7 @@ dependencies = [
 [[package]]
 name = "halo2_gadgets"
 version = "0.6.0"
-source = "git+https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366226b02caa462b019ce924d10474a7646"
+source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
 dependencies = [
  "arrayvec",
  "bitvec",
@@ -1180,7 +1180,7 @@ checksum = "47716fe1ae67969c5e0b2ef826f32db8c3be72be325e1aa3c1951d06b5575ec5"
 [[package]]
 name = "halo2_poseidon"
 version = "0.2.1"
-source = "git+https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366226b02caa462b019ce924d10474a7646"
+source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
 dependencies = [
  "bitvec",
  "ff",
@@ -1191,7 +1191,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.4.2"
-source = "git+https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366226b02caa462b019ce924d10474a7646"
+source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
 dependencies = [
  "blake2b_simd",
  "blake3",
@@ -1204,8 +1204,10 @@ dependencies = [
  "plotters",
  "rand 0.10.2",
  "rand_core 0.10.1",
+ "ruzstd",
  "tabbycat",
  "tracing",
+ "zstd",
 ]
 
 [[package]]
@@ -1832,6 +1834,7 @@ name = "orchard"
 version = "0.17.0-pre.0"
 dependencies = [
  "aes",
+ "backtrace",
  "bitvec",
  "blake2b_simd",
  "blake3",
@@ -2468,6 +2471,12 @@ dependencies = [
  "tempfile",
  "wait-timeout",
 ]
+
+[[package]]
+name = "ruzstd"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
 
 [[package]]
 name = "ryu"
@@ -3288,6 +3297,34 @@ name = "zlib-rs"
 version = "0.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
+
+[[package]]
+name = "zstd"
+version = "0.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54a3ab4db68cea366acc5c897c7b4d4d1b8994a9cd6e6f841f8964566a419059"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.0.13+zstd.1.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38ff0f21cfee8f97d94cef41359e0c89aa6113028ab0291aa8ca0038995a95aa"
+dependencies = [
+ "cc",
+ "pkg-config",
+]
 
 [[package]]
 name = "zune-core"

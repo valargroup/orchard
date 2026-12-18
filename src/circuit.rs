@@ -1423,7 +1423,7 @@ pub use recovery::RecoveryBenchmarkFixture;
 
 /// A checked fixture for benchmarking a hardware wallet's one-time key binding.
 #[cfg(feature = "recovery-circuit")]
-pub use recovery::KeyBindingBenchmarkFixture;
+pub use recovery::{KeyBindingBenchmarkFixture, KeyBindingDeviceProver};
 
 #[cfg(test)]
 mod benchmark;

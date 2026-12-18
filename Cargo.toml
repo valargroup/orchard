@@ -119,6 +119,7 @@ features = ["test-dependencies"]
 inferno = { version = "0.11", default-features = false, features = ["multithreaded", "nameattr"] }
 libc = "0.2"
 pprof = { version = "0.15", features = ["criterion", "flamegraph"] }
+backtrace = "0.3"
 
 [lib]
 bench = false
@@ -181,3 +182,19 @@ debug = true
 
 [profile.bench]
 debug = true
+
+# Memory probe only: the pinned Halo 2 plus the low-memory Hinoki prover.
+[patch."https://github.com/zcash/halo2.git"]
+halo2_gadgets = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
+halo2_proofs = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
+halo2_poseidon = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
+
+[[bench]]
+name = "hinoki_stages"
+harness = false
+required-features = ["recovery-circuit"]
+
+[[bench]]
+name = "hinoki_lowmem"
+harness = false
+required-features = ["recovery-circuit"]

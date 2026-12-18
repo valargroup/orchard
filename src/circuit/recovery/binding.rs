@@ -31,8 +31,8 @@ use halo2_proofs::{
     circuit::{Layouter, SimpleFloorPlanner, Value},
     plonk::{
         hinoki::{
-            BinaryCircuitBuilder, CircuitLayout, HinokiKey, HinokiProof, InstanceShape,
-            InstanceValue,
+            BinaryCircuitBuilder, CircuitLayout, DeviceKey, HinokiKey, HinokiProof,
+            InstanceShape, InstanceValue,
         },
         Advice, Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
     },
@@ -242,6 +242,18 @@ fn instance_shape() -> InstanceShape {
 }
 
 /// The compiled key-binding relation, including its delegated hashes.
+/// The device-friendly opening profile: inverse rates 16 and 128, second
+/// fold 3, and 13 bits of query work. `HINOKI_DEVICE_PROFILE` selects it for
+/// the benchmark fixture.
+const DEVICE_PROFILE: halo2_proofs::plonk::hinoki::OpeningProfile<'static> =
+    halo2_proofs::plonk::hinoki::OpeningProfile {
+        ladder: "beep-mask-pallas-compact:4-7~12-11",
+        recursive_k: 3,
+        query_grinding: 13,
+        row_log: Some(16),
+        final_log: 0,
+    };
+
 struct BindingKey {
     key: HinokiKey,
     hash_bytes: Vec<usize>,
@@ -283,7 +295,11 @@ impl BindingKey {
             TRANSCRIPT_DOMAIN,
             Some(instance_shape()),
             binary,
-            PROFILE,
+            if std::env::var_os("HINOKI_DEVICE_PROFILE").is_some() {
+                DEVICE_PROFILE
+            } else {
+                PROFILE
+            },
         )?;
         Ok(Self {
             key,
@@ -384,6 +400,11 @@ impl KeyBindingBenchmarkFixture {
         self.key.key.packed_words()
     }
 
+    /// The compiled Hinoki key, for memory probes.
+    pub fn hinoki_key(&self) -> &HinokiKey {
+        &self.key.key
+    }
+
     /// Number of bits the binary trace takes as input.
     pub fn binary_inputs(&self) -> usize {
         self.key.input_count
@@ -402,6 +423,46 @@ impl KeyBindingBenchmarkFixture {
     pub fn decode_and_verify(&self, bytes: &[u8]) -> bool {
         self.key
             .decode_and_verify(&self.instances.each_ref().map(Vec::as_slice), bytes)
+    }
+
+    /// Keep only what a device prover holds: the key in device form, the
+    /// witness, and the public inputs.
+    pub fn lowmem_prover(self) -> KeyBindingDeviceProver {
+        let bits = self.inputs.iter().flat_map(|m| message_bits(m)).collect();
+        KeyBindingDeviceProver {
+            key: self.key.key.into_device(),
+            circuit: self.circuit,
+            bits,
+            instances: self.instances,
+        }
+    }
+}
+
+/// A key-binding prover in device form, for memory measurements.
+pub struct KeyBindingDeviceProver {
+    key: DeviceKey,
+    circuit: KeyBinding,
+    bits: Vec<bool>,
+    instances: [Vec<Fp>; INSTANCE_COLUMNS],
+}
+
+impl fmt::Debug for KeyBindingDeviceProver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyBindingDeviceProver")
+            .finish_non_exhaustive()
+    }
+}
+
+impl KeyBindingDeviceProver {
+    /// Prove with the device key and return the encoded proof.
+    pub fn prove(&self) -> Result<Vec<u8>, String> {
+        self.key
+            .prove_circuit_with_binary(
+                &self.circuit,
+                &self.instances.each_ref().map(Vec::as_slice),
+                &self.bits,
+            )
+            .map(|proof| proof.to_bytes())
     }
 }
 

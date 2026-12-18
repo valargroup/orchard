@@ -1,8 +1,10 @@
 # Hinoki memory and operation probe
 
 Two patches that report, for one proof of the binding and the JoinSplit, the
-live heap at each Hinoki stage, the peak since the previous stage, and the
-number of 64-bit carry-less and integer multiplies. Output for 2026-12-18 is
+live heap at each Hinoki stage, the peak since the previous stage, the
+number of 64-bit carry-less and integer multiplies, and how many of the
+carry-less ones are GF(2^128) products (three each) and reductions (two
+each). Output for 2026-12-18 is
 in `../data/hinoki-stages.txt`.
 
 - `halo2-hinoki-probe.patch` applies to zcash/halo2 at `0534936622`. It adds

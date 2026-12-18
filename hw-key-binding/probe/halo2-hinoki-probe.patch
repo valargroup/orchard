@@ -1,24 +1,26 @@
 diff --git a/halo2_proofs/src/plonk/hinoki/binary_field.rs b/halo2_proofs/src/plonk/hinoki/binary_field.rs
-index b4160ddf..906bf869 100644
+index b4160ddf..7242f8e1 100644
 --- a/halo2_proofs/src/plonk/hinoki/binary_field.rs
 +++ b/halo2_proofs/src/plonk/hinoki/binary_field.rs
-@@ -136,6 +136,7 @@ fn reduce_product([low, middle, high]: [u128; 3]) -> u128 {
+@@ -136,6 +136,8 @@ fn reduce_product([low, middle, high]: [u128; 3]) -> u128 {
  #[inline(always)]
  #[allow(unsafe_code)]
  fn product_parts(left: F128, right: F128) -> [u128; 3] {
 +    super::CARRYLESS_MULS.fetch_add(3, core::sync::atomic::Ordering::Relaxed);
++    super::F128_PRODUCTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
      use core::arch::aarch64::*;
      use std::mem::transmute;
  
-@@ -163,6 +164,7 @@ fn product_parts(left: F128, right: F128) -> [u128; 3] {
+@@ -163,6 +165,8 @@ fn product_parts(left: F128, right: F128) -> [u128; 3] {
  #[inline(always)]
  #[allow(unsafe_code)]
  fn reduce_product([low, middle, high]: [u128; 3]) -> u128 {
 +    super::CARRYLESS_MULS.fetch_add(2, core::sync::atomic::Ordering::Relaxed);
++    super::F128_REDUCTIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
      use core::arch::aarch64::*;
      use std::mem::transmute;
  
-@@ -236,6 +238,7 @@ fn reduce(low: u128, high: u128) -> u128 {
+@@ -236,6 +240,7 @@ fn reduce(low: u128, high: u128) -> u128 {
  #[allow(unsafe_code)]
  #[inline(always)]
  fn carryless(a: u64, b: u64) -> u128 {
@@ -135,10 +137,10 @@ index 6920b784..7cbb0825 100644
          let [c, d] = rhs.0.map(|value| u128::from(value.0));
          Self([
 diff --git a/halo2_proofs/src/plonk/hinoki/mod.rs b/halo2_proofs/src/plonk/hinoki/mod.rs
-index 2c56eb8d..efd3228a 100644
+index 2c56eb8d..4dbcdb58 100644
 --- a/halo2_proofs/src/plonk/hinoki/mod.rs
 +++ b/halo2_proofs/src/plonk/hinoki/mod.rs
-@@ -17,3 +17,18 @@ pub use circuit::layout::CellAddress;
+@@ -17,3 +17,23 @@ pub use circuit::layout::CellAddress;
  pub use circuit::synthesis::{advice_column_index, CircuitLayout};
  pub use instance::{InstanceShape, InstanceValue};
  pub use proof::{HinokiKey, HinokiProof, OpeningProfile};
@@ -147,6 +149,11 @@ index 2c56eb8d..efd3228a 100644
 +pub static CARRYLESS_MULS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +/// 64-by-64-bit integer multiplications in fp64 and its extension, for operation counts.
 +pub static INTEGER_MULS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// Unreduced 128-by-128-bit carry-less products (three 64-bit multiplies each), for operation counts.
++pub static F128_PRODUCTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// Reductions of a 256-bit carry-less product modulo the field polynomial, for operation counts.
++pub static F128_REDUCTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
 +/// Called with a stage name at each prover and key-build stage, for memory probes.
 +pub static STAGE_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();

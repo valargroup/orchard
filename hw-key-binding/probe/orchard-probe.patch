@@ -19,10 +19,10 @@ index 113b0e8c..fc3ff71f 100644
 +required-features = ["recovery-circuit"]
 diff --git a/benches/hinoki_stages.rs b/benches/hinoki_stages.rs
 new file mode 100644
-index 00000000..e9799c42
+index 00000000..6f633c1c
 --- /dev/null
 +++ b/benches/hinoki_stages.rs
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,108 @@
 +//! Heap by Hinoki stage, for the key-binding and recovery provers.
 +//!
 +//! A counting allocator tracks live heap bytes. Hinoki's stage hook (added in
@@ -34,7 +34,9 @@ index 00000000..e9799c42
 +    sync::atomic::{AtomicUsize, Ordering::Relaxed},
 +};
 +
-+use halo2_proofs::plonk::hinoki::{CARRYLESS_MULS, INTEGER_MULS, STAGE_HOOK};
++use halo2_proofs::plonk::hinoki::{
++    CARRYLESS_MULS, F128_PRODUCTS, F128_REDUCTIONS, INTEGER_MULS, STAGE_HOOK,
++};
 +use orchard::circuit::{KeyBindingBenchmarkFixture, RecoveryBenchmarkFixture};
 +
 +/// Wraps the system allocator, tracking live heap bytes and their peak.
@@ -85,8 +87,10 @@ index 00000000..e9799c42
 +    let peak = PEAK.swap(live, Relaxed);
 +    let clmul = CARRYLESS_MULS.swap(0, Relaxed);
 +    let imul = INTEGER_MULS.swap(0, Relaxed);
++    let products = F128_PRODUCTS.swap(0, Relaxed);
++    let reductions = F128_REDUCTIONS.swap(0, Relaxed);
 +    println!(
-+        "  {name:<52} live {:>7.2} MB  peak since last {:>7.2} MB  clmul64 {clmul:>10}  mul64 {imul:>9}",
++        "  {name:<52} live {:>7.2} MB  peak since last {:>7.2} MB  clmul64 {clmul:>10}  f128prod {products:>9}  f128red {reductions:>9}  mul64 {imul:>9}",
 +        mb(live),
 +        mb(peak)
 +    );

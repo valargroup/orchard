@@ -16,3 +16,7 @@ PQRUN schemes=hinoki blake3 1KB iterations=1 options="on-chip stack, PSRAM heap,
 PQTRACE hinoki-blake3-1KB keygen it=1 total_us=127311 node_ns=25216 leaf_ns=80547 grind_try_ns=21185
 PQRESULT hinoki blake3 1KB n=1 keygen_us=127311 sign_us=98594 verify_us=15 sig=0 pk=0
 PQMEM stack_bytes=65536 stack_free_bytes=46444 heap_min_free_bytes=83376 psram_min_free_bytes=7340008
+PQRUN schemes=hinoki F128 mul iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-F128-mul keygen it=1 total_us=384873 product_ns=8658 reduce_ns=237 clmul64_ns=1827 clmul64_hinoki_ns=2959 dot_psram_ns=7539 fold_psram_ns=8508
+PQRESULT hinoki F128 mul n=1 keygen_us=384873 sign_us=68365 verify_us=190 sig=0 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=54704 heap_min_free_bytes=83160 psram_min_free_bytes=7339776

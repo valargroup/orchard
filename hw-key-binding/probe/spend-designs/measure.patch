@@ -1,0 +1,265 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -137,6 +137,8 @@
+ zeroize = ["dep:zeroize", "pasta_curves/zeroize", "reddsa/zeroize", "zip32/zeroize"]
+ # Sinsemilla's position-weighted tables, built on first use, covering Orchard Merkle messages.
+ runtime-precomputation = ["sinsemilla/merkle-table"]
++# Measurement probe: the `uniform` bench's variants that need `originals.patch`.
++uniform-originals = []
+ 
+ [[bench]]
+ name = "note_decryption"
+@@ -181,6 +183,16 @@
+ harness = false
+ required-features = ["recovery-circuit"]
+ 
++[[bench]]
++name = "uniform"
++harness = false
++required-features = ["recovery-circuit"]
++
++[[bench]]
++name = "uniform_heap"
++harness = false
++required-features = ["recovery-circuit"]
++
+ [profile.release]
+ debug = true
+ 
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -276,6 +276,7 @@
+             hash.bind(&mut binary)?;
+         }
+         let binary = binary.build();
++        std::eprintln!("binding: binary slots {}", binary.bit_count());
+         let input_count = binary.input_count();
+         let key = HinokiKey::from_circuit_with_separated_binary(
+             ROW_LOG,
+diff --git a/benches/uniform.rs b/benches/uniform.rs
+new file mode 100644
+--- /dev/null
++++ b/benches/uniform.rs
+@@ -0,0 +1,65 @@
++//! Time one variant (see `uniform/common.rs`): compile its key, prove and
++//! verify once to warm up, then time `RUNS` proofs and verifications.
++
++use std::time::Instant;
++
++#[path = "uniform/common.rs"]
++mod common;
++
++/// Timed proofs after the discarded warm-up.
++const RUNS: usize = 10;
++
++/// Median, taking the mean of the two middle values for an even count.
++fn median(v: &[f64]) -> f64 {
++    let mut v = v.to_vec();
++    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
++    let n = v.len();
++    if n % 2 == 1 {
++        v[n / 2]
++    } else {
++        (v[n / 2 - 1] + v[n / 2]) / 2.0
++    }
++}
++
++/// Smallest and largest value.
++fn range(v: &[f64]) -> (f64, f64) {
++    v.iter()
++        .fold((f64::MAX, f64::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)))
++}
++
++fn main() {
++    let variant = common::variant();
++    let start = Instant::now();
++    let fixture = common::build(&variant);
++    let compile_ms = start.elapsed().as_secs_f64() * 1e3;
++    let (words, (arithmetic, total)) = fixture.layout();
++    println!("{variant} layout packed_words={words} columns={arithmetic}/{total} compile_ms={compile_ms:.0}");
++
++    let warm = fixture.prove_bytes();
++    assert!(fixture.verify_bytes(&warm), "warm-up proof must verify");
++    drop(warm);
++
++    let (mut prove, mut verify, mut bytes) = (Vec::new(), Vec::new(), Vec::new());
++    for run in 0..RUNS {
++        let start = Instant::now();
++        let proof = fixture.prove_bytes();
++        prove.push(start.elapsed().as_secs_f64() * 1e3);
++        let start = Instant::now();
++        assert!(fixture.verify_bytes(&proof), "proof must verify");
++        verify.push(start.elapsed().as_secs_f64() * 1e3);
++        bytes.push(proof.len() as f64);
++        println!(
++            "{variant} sample {run} prove_ms={:.3} verify_ms={:.3} bytes={}",
++            prove[run],
++            verify[run],
++            proof.len()
++        );
++    }
++    let ((plo, phi), (vlo, vhi)) = (range(&prove), range(&verify));
++    println!(
++        "{variant} summary prove_ms median={:.1} min={plo:.1} max={phi:.1} verify_ms median={:.1} min={vlo:.1} max={vhi:.1} proof_bytes median={}",
++        median(&prove),
++        median(&verify),
++        median(&bytes),
++    );
++}
+diff --git a/benches/uniform/common.rs b/benches/uniform/common.rs
+new file mode 100644
+--- /dev/null
++++ b/benches/uniform/common.rs
+@@ -0,0 +1,68 @@
++//! Variant selection shared by the `uniform` timing bench and the
++//! `uniform_heap` heap bench, so both measure the same keys.
++//!
++//! `VARIANT` picks the proof: `today` and `direct` (the JoinSplit with no
++//! spend-side gates, which is design A on the `direct.patch` stack), `linked`
++//! (design B), `bonsai` (in-proof Bonsai on the `bonsai-shrink.patch` stack)
++//! or `binding`. Every key uses the Recovery opening profile.
++
++use orchard::circuit::{KeyBindingBenchmarkFixture, KeystoneExtra, RecoveryBenchmarkFixture};
++
++/// What the harness needs from a variant's fixture.
++pub trait Fixture {
++    /// Synthesize, prove and serialize one proof.
++    fn prove_bytes(&self) -> Vec<u8>;
++    /// Decode a serialized proof and verify it against the fixture's public inputs.
++    fn verify_bytes(&self, bytes: &[u8]) -> bool;
++    /// Masked BEEP commitment domain in packed words, and opening columns.
++    fn layout(&self) -> (usize, (usize, usize));
++}
++
++impl Fixture for RecoveryBenchmarkFixture {
++    fn prove_bytes(&self) -> Vec<u8> {
++        self.prove().expect("prove").to_bytes()
++    }
++    fn verify_bytes(&self, bytes: &[u8]) -> bool {
++        self.decode_and_verify(bytes)
++    }
++    fn layout(&self) -> (usize, (usize, usize)) {
++        (self.packed_words(), self.opening_columns())
++    }
++}
++
++impl Fixture for KeyBindingBenchmarkFixture {
++    fn prove_bytes(&self) -> Vec<u8> {
++        self.prove().expect("prove").to_bytes()
++    }
++    fn verify_bytes(&self, bytes: &[u8]) -> bool {
++        self.decode_and_verify(bytes)
++    }
++    fn layout(&self) -> (usize, (usize, usize)) {
++        (self.packed_words(), self.opening_columns())
++    }
++}
++
++/// The variant named by `VARIANT`.
++pub fn variant() -> String {
++    std::env::var("VARIANT").expect("set VARIANT")
++}
++
++/// Compile the key for `variant`.
++pub fn build(variant: &str) -> Box<dyn Fixture> {
++    let keystone = |extra| -> Box<dyn Fixture> {
++        Box::new(RecoveryBenchmarkFixture::build_keystone(extra, None).expect("compile"))
++    };
++    match variant {
++        "binding" => Box::new(KeyBindingBenchmarkFixture::build()),
++        #[cfg(feature = "uniform-originals")]
++        "today" | "direct" => keystone(KeystoneExtra::Plain),
++        #[cfg(feature = "uniform-originals")]
++        "linked" => keystone(KeystoneExtra::Batch),
++        #[cfg(not(feature = "uniform-originals"))]
++        "bonsai" => {
++            assert_eq!(std::env::var("BONSAI_OPTS").as_deref(), Ok("all"));
++            keystone(KeystoneExtra::Full)
++        }
++        _ => panic!("variant {variant} is not built on this stack"),
++    }
++}
+diff --git a/benches/uniform_heap.rs b/benches/uniform_heap.rs
+new file mode 100644
+--- /dev/null
++++ b/benches/uniform_heap.rs
+@@ -0,0 +1,79 @@
++//! Heap for one variant (see `uniform/common.rs`), from a counting allocator:
++//! the peak while compiling the key, what stays live once it is compiled,
++//! and the extra peak above that for one proof and for one verification.
++//! A warm-up round runs first and is printed too.
++
++use std::{
++    alloc::{GlobalAlloc, Layout, System},
++    sync::atomic::{AtomicUsize, Ordering::Relaxed},
++};
++
++#[path = "uniform/common.rs"]
++mod common;
++
++/// Wraps the system allocator, tracking live heap bytes and their peak.
++struct Counting;
++
++static LIVE: AtomicUsize = AtomicUsize::new(0);
++static PEAK: AtomicUsize = AtomicUsize::new(0);
++
++unsafe impl GlobalAlloc for Counting {
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        let ptr = System.alloc(layout);
++        if !ptr.is_null() {
++            let live = LIVE.fetch_add(layout.size(), Relaxed) + layout.size();
++            PEAK.fetch_max(live, Relaxed);
++        }
++        ptr
++    }
++
++    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
++        System.dealloc(ptr, layout);
++        LIVE.fetch_sub(layout.size(), Relaxed);
++    }
++
++    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
++        let new = System.realloc(ptr, layout, size);
++        if !new.is_null() {
++            if size > layout.size() {
++                let live = LIVE.fetch_add(size - layout.size(), Relaxed) + size - layout.size();
++                PEAK.fetch_max(live, Relaxed);
++            } else {
++                LIVE.fetch_sub(layout.size() - size, Relaxed);
++            }
++        }
++        new
++    }
++}
++
++#[global_allocator]
++static ALLOCATOR: Counting = Counting;
++
++/// Reset the peak to the current live bytes and return them.
++fn mark() -> usize {
++    let live = LIVE.load(Relaxed);
++    PEAK.store(live, Relaxed);
++    live
++}
++
++fn main() {
++    let variant = common::variant();
++    let before = mark();
++    let fixture = common::build(&variant);
++    let compile_peak = PEAK.load(Relaxed) - before;
++    // Includes the fixture's witness and public inputs, which are small next to the key.
++    let key_live = LIVE.load(Relaxed) - before;
++    println!("{variant} heap compile_peak_bytes={compile_peak} key_live_bytes={key_live}");
++    for run in ["warmup", "measured"] {
++        let base = mark();
++        let proof = fixture.prove_bytes();
++        let prove_extra = PEAK.load(Relaxed) - base;
++        let base = mark();
++        assert!(fixture.verify_bytes(&proof), "proof must verify");
++        let verify_extra = PEAK.load(Relaxed) - base;
++        println!(
++            "{variant} heap run={run} prove_extra_peak_bytes={prove_extra} verify_extra_peak_bytes={verify_extra} proof_bytes={}",
++            proof.len()
++        );
++    }
++}

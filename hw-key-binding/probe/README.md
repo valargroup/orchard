@@ -61,6 +61,12 @@ on top of `keystone-spend.patch` and then `originals.patch`, which adds a
 - `memory.patch`: heap counts for the in-proof Bonsai variant. Output in
   `../data/spend-bonsai-memory.txt`.
 
+`measure.patch` applies last, on top of any of these stacks, and adds one
+timing bench and one heap bench that measure every variant the same way:
+medians of 10 proofs after a warm-up, and the key, proving and verifying
+heap. `../data/spend-uniform.md` holds the results and exact commands, plus
+native verify times for Bonsai, ML-DSA-44 and SLH-DSA-SHA2-128f.
+
 `../data/opening-profiles-2p18.csv` lists every opening profile
 `Policy::new` accepts at 2^18 packed words.
 

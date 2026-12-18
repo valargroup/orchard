@@ -1,6 +1,6 @@
-joinsplit: packed_words 32768 columns 44/64 prove 345 ms verify 56 ms proof 62798 B
+joinsplit: packed_words 32768 columns 44/64 prove 313 ms verify 73 ms proof 63182 B
 keystone RegistryAndCommitment: binary slots 1797175
-RegistryAndCommitment, Recovery profile: packed_words 65536 columns 49/128 prove 436 ms verify 59 ms proof 70686 B
+RegistryAndCommitment, Recovery profile: packed_words 65536 columns 49/128 prove 430 ms verify 88 ms proof 71230 B
 keystone Full: binary slots 15585231
 Full, Recovery profile: rejected: invalid BEEP parameters
 keystone Full: binary slots 15585231

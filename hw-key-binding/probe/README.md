@@ -34,5 +34,5 @@ is in `../data/keystone-spend.txt`.
 
 ```sh
 git apply keystone-spend.patch
-cargo bench --features recovery-circuit --bench keystone_spend
+RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --features recovery-circuit --bench keystone_spend
 ```

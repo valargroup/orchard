@@ -8,3 +8,11 @@ PQTRACE sok-sk-full-lowmem-b3 keygen it=1 total_us=3116990 tables_us=321638
 PQTRACE sok-sk-full-lowmem-b3 sign it=1 total_us=159679266 rows=256 cols=1702 proof_bytes=983644 setup_us=5319425 masks_us=7241903 ntt_us=99723316 hash_us=5632725 constraints_us=35869936 openings_us=4038097 fri_us=21677 grind_us=1293893 phases_us=159140976 grind_tries=62065
 PQRESULT sok-sk full lowmem b3 n=1 keygen_us=3116990 sign_us=159679266 verify_us=2065246 sig=983644 pk=328
 PQMEM stack_bytes=65536 stack_free_bytes=28760 heap_min_free_bytes=53696 psram_min_free_bytes=3330656
+PQRUN schemes=hinoki F128 mul iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-F128-mul keygen it=1 total_us=153322 product_ns=10252 reduce_ns=234 clmul64_ns=1822 clmul64_hinoki_ns=2991
+PQRESULT hinoki F128 mul n=1 keygen_us=153322 sign_us=57748 verify_us=168 sig=0 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=54752 heap_min_free_bytes=83504 psram_min_free_bytes=7340008
+PQRUN schemes=hinoki blake3 1KB iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-blake3-1KB keygen it=1 total_us=127311 node_ns=25216 leaf_ns=80547 grind_try_ns=21185
+PQRESULT hinoki blake3 1KB n=1 keygen_us=127311 sign_us=98594 verify_us=15 sig=0 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=46444 heap_min_free_bytes=83376 psram_min_free_bytes=7340008

@@ -20,3 +20,19 @@ git -C ../halo2-hw-memprobe apply halo2-hinoki-probe.patch
 git apply orchard-probe.patch
 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --features recovery-circuit --bench hinoki_stages
 ```
+
+## Keystone spend sizing
+
+`keystone-spend.patch` applies to `adam/hw-key-binding` with no Halo 2
+changes. It compiles the JoinSplit with gates a Keystone spend would add,
+then proves and verifies it. One variant adds opening `C` (two BLAKE2b
+compressions plus a Bonsai key digest) and a depth-32 BLAKE3 registry path.
+The other also adds the Bonsai signature check, ported from
+ledger-bonsai-hinoki at `ebd03c9`. The gates are not bound to field cells,
+so any witness satisfies them, and cost doesn't depend on the values. Output
+is in `../data/keystone-spend.txt`.
+
+```sh
+git apply keystone-spend.patch
+cargo bench --features recovery-circuit --bench keystone_spend
+```

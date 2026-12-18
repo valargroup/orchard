@@ -1,0 +1,802 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 113b0e8c..5d311ff3 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -176,6 +176,11 @@ name = "hw_memory"
+ harness = false
+ required-features = ["recovery-circuit"]
+ 
++[[bench]]
++name = "keystone_spend"
++harness = false
++required-features = ["recovery-circuit"]
++
+ [profile.release]
+ debug = true
+ 
+diff --git a/benches/keystone_spend.rs b/benches/keystone_spend.rs
+new file mode 100644
+index 00000000..815e7151
+--- /dev/null
++++ b/benches/keystone_spend.rs
+@@ -0,0 +1,62 @@
++//! Sizing probe: prove the recovery JoinSplit with Keystone spend-side gates
++//! added, and report the commitment size, prove and verify times and proof size.
++
++use std::time::Instant;
++
++use halo2_proofs::plonk::hinoki::OpeningProfile;
++use orchard::circuit::{KeystoneExtra, RecoveryBenchmarkFixture};
++
++/// Timed proofs per variant.
++const RUNS: usize = 5;
++
++/// The Recovery profile with the larger second fold, which leaves the
++/// smallest final message for the mask to cover.
++const WIDE_FOLD: OpeningProfile<'static> = OpeningProfile {
++    ladder: "beep-mask-pallas-compact:6-8~14-10",
++    recursive_k: 4,
++    query_grinding: 18,
++    row_log: Some(16),
++    final_log: 0,
++};
++
++/// Middle value of a sample.
++fn median(mut v: Vec<f64>) -> f64 {
++    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
++    v[v.len() / 2]
++}
++
++/// Prove and verify a few times and print one summary line.
++fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
++    let (arithmetic, total) = fixture.opening_columns();
++    let (mut prove, mut verify, mut bytes) = (Vec::new(), Vec::new(), 0);
++    for _ in 0..RUNS {
++        let start = Instant::now();
++        let proof = fixture.prove().expect("prove");
++        prove.push(start.elapsed().as_secs_f64() * 1e3);
++        bytes = proof.to_bytes().len();
++        let start = Instant::now();
++        assert!(fixture.verify(&proof));
++        verify.push(start.elapsed().as_secs_f64() * 1e3);
++    }
++    println!(
++        "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
++        fixture.packed_words(),
++        median(prove),
++        median(verify)
++    );
++}
++
++fn main() {
++    report("joinsplit", &RecoveryBenchmarkFixture::build());
++    for extra in [KeystoneExtra::RegistryAndCommitment, KeystoneExtra::Full] {
++        for (name, profile) in [("Recovery profile", None), ("second fold 4", Some(WIDE_FOLD))] {
++            match RecoveryBenchmarkFixture::build_keystone(extra, profile) {
++                Ok(fixture) => {
++                    report(&format!("{extra:?}, {name}"), &fixture);
++                    break;
++                }
++                Err(e) => println!("{extra:?}, {name}: rejected: {e}"),
++            }
++        }
++    }
++}
+diff --git a/src/circuit.rs b/src/circuit.rs
+index cd9b66b0..c9061dcd 100644
+--- a/src/circuit.rs
++++ b/src/circuit.rs
+@@ -1421,6 +1421,10 @@ mod recovery;
+ #[cfg(feature = "recovery-circuit")]
+ pub use recovery::RecoveryBenchmarkFixture;
+ 
++/// Sizing probe: Keystone spend-side gates for the recovery fixture.
++#[cfg(feature = "recovery-circuit")]
++pub use recovery::KeystoneExtra;
++
+ /// A checked fixture for benchmarking a hardware wallet's one-time key binding.
+ #[cfg(feature = "recovery-circuit")]
+ pub use recovery::KeyBindingBenchmarkFixture;
+diff --git a/src/circuit/recovery.rs b/src/circuit/recovery.rs
+index 2405ed21..bbf4b32f 100644
+--- a/src/circuit/recovery.rs
++++ b/src/circuit/recovery.rs
+@@ -143,6 +143,7 @@ mod tree;
+ 
+ pub use binding::KeyBindingBenchmarkFixture;
+ pub use testing::RecoveryBenchmarkFixture;
++pub use proof::keystone_probe::KeystoneExtra;
+ #[cfg(test)]
+ mod tests;
+ 
+diff --git a/src/circuit/recovery/proof.rs b/src/circuit/recovery/proof.rs
+index 487b4ee0..ddc3b548 100644
+--- a/src/circuit/recovery/proof.rs
++++ b/src/circuit/recovery/proof.rs
+@@ -14,6 +14,8 @@ use super::{
+ };
+ 
+ mod binary;
++mod bonsai_probe;
++pub(crate) mod keystone_probe;
+ mod layout;
+ mod preimages;
+ 
+@@ -102,6 +104,33 @@ impl RecoveryKey {
+         Ok(Self { key, recipe })
+     }
+ 
++    /// Sizing probe: the JoinSplit key with Keystone spend-side gates added.
++    pub(super) fn compile_keystone(
++        circuit: &IronwoodJoinSplit<true>,
++        extra: keystone_probe::KeystoneExtra,
++        profile: OpeningProfile<'_>,
++    ) -> Result<Self, String> {
++        let layout = layout::Layout::from_circuit(circuit)?;
++        let (binary, recipe) = binary::compile_with(
++            BinaryCircuitBuilder::new().with_constant_folding(),
++            layout.leaves,
++            layout.roots,
++            &layout.hashes,
++            RECOVERY_HASH_WORD_BUDGETS,
++            |g| keystone_probe::add(g, extra),
++        )?;
++        std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
++        let key = HinokiKey::from_circuit_with_separated_binary(
++            ROW_LOG,
++            circuit,
++            TRANSCRIPT_DOMAIN,
++            Some(instance_shape()),
++            binary,
++            profile,
++        )?;
++        Ok(Self { key, recipe })
++    }
++
+     /// Prove with the protocol-derived hash preimages and membership witnesses.
+     pub(super) fn prove<const BINARY_BLAKE2B: bool>(
+         &self,
+diff --git a/src/circuit/recovery/proof/binary.rs b/src/circuit/recovery/proof/binary.rs
+index d53c88f6..63d4668e 100644
+--- a/src/circuit/recovery/proof/binary.rs
++++ b/src/circuit/recovery/proof/binary.rs
+@@ -36,6 +36,8 @@ const ROOT_LIMB_BITS: usize = ROOT_LIMB_BYTES * u8::BITS as usize;
+ pub(super) struct Recipe {
+     input_count: usize,
+     hash_bytes: Vec<usize>,
++    /// Sizing probe: unbound inputs appended after the hash preimages.
++    extra_inputs: usize,
+ }
+ 
+ /// Bind both membership paths to the field circuit, and add every delegated hash,
+@@ -50,6 +52,19 @@ pub(super) fn compile(
+     roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+     hashes: &[CapturedHash],
+     hash_word_budgets: [usize; 2],
++) -> Result<(BinaryCircuit, Recipe), &'static str> {
++    compile_with(circuit, leaves, roots, hashes, hash_word_budgets, |_| Ok(0))
++}
++
++/// Sizing probe: [`compile`], then let `extra` add unbound gates and report
++/// how many inputs it allocated.
++pub(super) fn compile_with(
++    circuit: BinaryCircuitBuilder,
++    leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
++    roots: [[CellAddress; ROOT_LIMBS]; NOTES],
++    hashes: &[CapturedHash],
++    hash_word_budgets: [usize; 2],
++    extra: impl FnOnce(&mut BinaryCircuitBuilder) -> Result<usize, &'static str>,
+ ) -> Result<(BinaryCircuit, Recipe), &'static str> {
+     // Each path must bind its own leaf and root cells. The two notes can
+     // have equal values, so check physical addresses before allocating wires.
+@@ -79,10 +94,12 @@ pub(super) fn compile(
+         hash.bind(&mut builder.circuit)?;
+         hash_bytes.push(hash.message_bytes());
+     }
++    let extra_inputs = extra(&mut builder.circuit)?;
+     let circuit = builder.circuit.build();
+     let recipe = Recipe {
+         input_count: circuit.input_count(),
+         hash_bytes,
++        extra_inputs,
+     };
+     Ok((circuit, recipe))
+ }
+@@ -128,6 +145,14 @@ impl Recipe {
+                 .iter()
+                 .flat_map(|message| message_bits(message)),
+         );
++        // Unbound probe gates accept any bits; use a fixed pattern.
++        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
++        inputs.extend((0..self.extra_inputs).map(|_| {
++            state ^= state << 13;
++            state ^= state >> 7;
++            state ^= state << 17;
++            state & 1 != 0
++        }));
+         if inputs.len() != self.input_count {
+             return Err("recovery binary input length mismatch");
+         }
+@@ -259,7 +284,7 @@ mod tests {
+                 root_slots.push(root.iter().map(|wire| builder.circuit.wire_index(wire).unwrap()).collect::<Vec<_>>());
+             }
+             let circuit = builder.circuit.build();
+-            let recipe = Recipe { input_count: circuit.input_count(), hash_bytes: Vec::new() };
++            let recipe = Recipe { input_count: circuit.input_count(), hash_bytes: Vec::new(), extra_inputs: 0 };
+             let expected_inputs = NOTES * (LEAF_FIELDS * CANONICAL_BITS + DEPTH * (1 + blake3::OUT_LEN * u8::BITS as usize));
+             prop_assert_eq!(circuit.input_count(), expected_inputs);
+             let inputs = recipe.witness_inputs(&paths, &[]).unwrap();
+@@ -285,7 +310,7 @@ mod tests {
+                 prop_assert!(recipe.witness_inputs(&invalid, &[]).is_err());
+             }
+             prop_assert!(recipe.witness_inputs(&paths, &[vec![]]).is_err());
+-            let expects_message = Recipe { input_count: recipe.input_count, hash_bytes: vec![1] };
++            let expects_message = Recipe { input_count: recipe.input_count, hash_bytes: vec![1], extra_inputs: 0 };
+             prop_assert!(expects_message.witness_inputs(&paths, &[vec![]]).is_err());
+             prop_assert!(expects_message.witness_inputs(&paths, &[vec![0; 2]]).is_err());
+         }
+diff --git a/src/circuit/recovery/proof/bonsai_probe.rs b/src/circuit/recovery/proof/bonsai_probe.rs
+new file mode 100644
+index 00000000..95e878ef
+--- /dev/null
++++ b/src/circuit/recovery/proof/bonsai_probe.rs
+@@ -0,0 +1,430 @@
++//! Sizing probe: the Ledger Bonsai signature check from ledger-bonsai-hinoki
++//! (`src/relation/bonsai.rs` and `bonsai/blake2.rs` at ebd03c9), ported to this
++//! Halo 2 revision. It builds gates only and binds nothing to a field cell.
++
++use alloc::{vec, vec::Vec};
++use core::array::from_fn;
++
++use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder as Builder, BinaryWire as Wire};
++
++use blake2::{add, hash, initial, lit as number, seeded, State};
++
++/// Bonsai public key bytes: a 20-byte seed and a 20-byte root.
++pub(super) const PUBLIC_KEY_BYTES: usize = 40;
++/// Bonsai signature bytes in the regular format.
++pub(super) const SIGNATURE_BYTES: usize = 7812;
++/// Signing context of the Ledger benchmark.
++const CONTEXT: &[u8; 6] = b"ZcashT";
++const NODE: usize = 160;
++type Bits = Vec<Wire>;
++type Index = [Wire; 32];
++
++fn bytes(data: &[u8]) -> Bits {
++    data.iter().flat_map(|b| number::<8>(*b as u64)).collect()
++}
++
++fn extract(data: &[Wire], start: usize, count: usize) -> Index {
++    from_fn(|i| {
++        if i < count {
++            let bit = start + count - 1 - i;
++            data[bit ^ 7].clone()
++        } else {
++            Wire::constant(false)
++        }
++    })
++}
++
++fn shift(index: &Index, k: usize) -> Index {
++    from_fn(|i| {
++        index
++            .get(i + k)
++            .cloned()
++            .unwrap_or_else(|| Wire::constant(false))
++    })
++}
++
++struct Position {
++    layer: u8,
++    tree: Index,
++    leaf: Index,
++}
++impl Position {
++    fn new(layer: u8, index: &Index, height: usize) -> Self {
++        Self {
++            layer,
++            tree: shift(index, height),
++            leaf: from_fn(|i| {
++                if i < height {
++                    index[i].clone()
++                } else {
++                    Wire::constant(false)
++                }
++            }),
++        }
++    }
++    fn address(&self, kind: u8, middle: usize, last: &Index) -> Bits {
++        let mut v = bytes(&[self.layer, 0, 0, 0, 0]);
++        let big = |x: &Index| x.chunks_exact(8).rev().flatten().cloned().collect::<Bits>();
++        v.extend(big(&self.tree));
++        v.extend(bytes(&[kind]));
++        if kind == 2 {
++            v.extend(bytes(&[0; 4]));
++        } else {
++            v.extend(big(&self.leaf));
++        }
++        v.extend(bytes(&(middle as u32).to_be_bytes()));
++        v.extend(big(last));
++        v
++    }
++}
++
++fn conditional_swap(g: &mut Builder, slots: &mut [Bits], i: usize, distance: usize, flag: &Wire) {
++    let (left, right) = slots.split_at_mut(i + distance);
++    for (a, b) in left[i].iter_mut().zip(&mut right[0]) {
++        let difference = g.xor(a, b).unwrap();
++        let swap = g.and(flag, &difference).unwrap();
++        *a = g.derive(g.xor(a, &swap).unwrap()).unwrap();
++        *b = g.derive(g.xor(b, &swap).unwrap()).unwrap();
++    }
++}
++
++struct Hashes {
++    short: State<32>,
++    long: State<64>,
++}
++impl Hashes {
++    fn node(&self, g: &mut Builder, mut addr: Bits, data: &[Wire]) -> Bits {
++        addr.extend_from_slice(data);
++        let mut digest = if data.len() <= 2 * NODE {
++            hash(g, self.short.clone(), 64, &addr)
++        } else {
++            hash(g, self.long.clone(), 128, &addr)
++        };
++        digest.truncate(NODE);
++        digest
++    }
++    fn path(
++        &self,
++        g: &mut Builder,
++        pos: &Position,
++        index: &Index,
++        mut node: Bits,
++        path: &[Wire],
++        kind: u8,
++    ) -> Bits {
++        for (level, other) in path.chunks_exact(NODE).enumerate() {
++            let mut pair = vec![Wire::constant(false); 2 * NODE];
++            for i in 0..NODE {
++                let delta = g.xor(&node[i], &other[i]).unwrap();
++                let swap = g.and(&index[level], &delta).unwrap();
++                pair[i] = g.xor(&node[i], &swap).unwrap();
++                pair[i + NODE] = g.xor(&other[i], &swap).unwrap();
++            }
++            let address = pos.address(kind, level + 1, &shift(index, level + 1));
++            node = self.node(g, address, &pair);
++        }
++        node
++    }
++    fn fors(&self, g: &mut Builder, pos: &Position, digest: &[Wire], signature: &[Wire]) -> Bits {
++        let mut roots = Vec::new();
++        for (tree, proof) in signature.chunks_exact(11 * NODE).enumerate() {
++            let mut index = extract(digest, 10 * tree, 10);
++            index[10..].clone_from_slice(&number::<22>(tree as u64));
++            let leaf = self.node(g, pos.address(3, 0, &index), &proof[..NODE]);
++            roots.extend(self.path(g, pos, &index, leaf, &proof[NODE..], 3));
++        }
++        self.node(g, pos.address(4, 0, &number(0)), &roots)
++    }
++
++    fn wots(
++        &self,
++        g: &mut Builder,
++        pos: &Position,
++        seed: &[Wire],
++        message: &[Wire],
++        signature: &[Wire],
++        checks: &mut Bits,
++    ) -> Bits {
++        let addr = pos.address(0, 0, &number(0));
++        let block = [seed, &addr, message, &signature[..32]].concat();
++        let digits = hash(g, initial::<32>(b"ZPQWOTv1"), 0, &block);
++        checks.push(digits[7].clone());
++        // The 53 digits must sum to 232, so exactly 53 * 7 - 232 = 139
++        // chain steps remain. A nine-bit accumulator fits even invalid sums.
++        let mut offset = number::<9>(0);
++        let mut slots = Vec::new();
++        for (chain, value) in signature[32..].chunks_exact(NODE).enumerate() {
++            let digit = extract(&digits, 1 + 3 * chain, 3);
++            let mut row = offset[..8].to_vec();
++            row.push(Wire::constant(true));
++            row.extend(number::<6>(chain as u64));
++            row.extend_from_slice(&digit[..3]);
++            row.extend_from_slice(value);
++            slots.push(row);
++            let remaining = from_fn(|i| {
++                if i < 3 {
++                    g.xor(&digit[i], &Wire::constant(true)).unwrap()
++                } else {
++                    Wire::constant(false)
++                }
++            });
++            offset = add(g, &offset, &remaining);
++        }
++        for (a, b) in offset.iter().zip(number::<9>(139)) {
++            checks.push(g.xor(a, &b).unwrap());
++        }
++
++        // Insert 7-digit empty rows after each start, using private prefix
++        // offsets. Rounded-down offsets stay nondecreasing at every bit, so
++        // destinations of starts stay ordered. Moving rightmost first frees
++        // the destination before it is needed. Zero rows have zero offset.
++        let mut sentinel = vec![Wire::constant(false); 18 + NODE];
++        sentinel[..8].clone_from_slice(&offset[..8]);
++        slots.push(sentinel);
++        slots.resize(53 + 139 + 1, vec![Wire::constant(false); 18 + NODE]);
++        let mut switches = Vec::new();
++        for bit in (0..8).rev() {
++            let distance = 1 << bit;
++            for i in (0..slots.len() - distance).rev() {
++                let move_right = slots[i][bit].clone();
++                conditional_swap(g, &mut slots, i, distance, &move_right);
++                switches.push((i, distance, move_right));
++            }
++        }
++
++        // Each row either starts a chain or advances its predecessor. The
++        // extra final row receives the last endpoint. Both branches are
++        // synthesized for intermediate rows, even when a chain has length 0.
++        let mut chain = number::<6>(0);
++        let mut step = number::<3>(0);
++        let mut node = vec![Wire::constant(false); NODE];
++        let mut outputs = Vec::new();
++        for (i, row) in slots.iter().enumerate() {
++            outputs.push(node.clone());
++            if i == slots.len() - 1 {
++                break;
++            }
++            if i > 0 {
++                let mut address = pos.address(0, 0, &number(0));
++                address[17 * 8..17 * 8 + 6].clone_from_slice(&chain);
++                address[21 * 8..21 * 8 + 3].clone_from_slice(&step);
++                node = self.node(g, address, &node);
++                step = add(g, &step, &number(1));
++            }
++            for (wire, start) in chain
++                .iter_mut()
++                .chain(&mut step)
++                .chain(&mut node)
++                .zip(&row[9..])
++            {
++                let delta = g.xor(wire, start).unwrap();
++                *wire = g
++                    .assign(wire.clone(), Some([row[8].clone(), delta]))
++                    .unwrap();
++            }
++        }
++        // The state immediately before each start is the preceding
++        // endpoint. Undo exactly the switches used to insert the slots.
++        for (i, distance, flag) in switches.iter().rev() {
++            conditional_swap(g, &mut outputs, *i, *distance, flag);
++        }
++        let endpoints = outputs[1..=53].concat();
++        self.node(g, pos.address(1, 0, &number(0)), &endpoints)
++    }
++}
++
++/// Gates that check a Bonsai signature on `tx`, returning a bit set when it fails.
++pub(super) fn verify_signature(g: &mut Builder, tx: &[Wire], pk: &[Wire], sig: &[Wire]) -> Wire {
++    let (seed, root) = pk.split_at(NODE);
++    let (r, rest) = sig.split_at(NODE);
++    let header = bytes(&[0, CONTEXT.len() as u8]);
++    let message = [r, pk, &header, &bytes(CONTEXT), tx].concat();
++    let inner = hash(g, initial::<64>(b"ZPQMSGv1\0\0\0\0\0\0\0\0"), 0, &message);
++    let digest = hash(
++        g,
++        initial::<64>(b"ZPQDGSv1\0\0\0\0\0\0\0\0"),
++        0,
++        &[r, seed, &inner].concat(),
++    );
++    let mut index = extract(&digest, 180, 32);
++    let hashes = Hashes {
++        short: seeded(g, seed),
++        long: seeded(g, seed),
++    };
++    let (fors, mut rest) = rest.split_at(18 * 11 * NODE);
++    let mut node = hashes.fors(g, &Position::new(0, &index, 8), &digest, fors);
++    let mut checks = Vec::new();
++    for (layer, height) in [8, 8, 16].into_iter().enumerate() {
++        let pos = Position::new(layer as u8, &index, height);
++        let (wots, tail) = rest.split_at(32 + 53 * NODE);
++        let (path, remaining) = tail.split_at(height * NODE);
++        rest = remaining;
++        let leaf = hashes.wots(g, &pos, seed, &node, wots, &mut checks);
++        node = hashes.path(g, &pos, &pos.leaf, leaf, path, 2);
++        index = pos.tree;
++    }
++    assert!(rest.is_empty());
++    for (a, b) in node.iter().zip(root) {
++        checks.push(g.xor(a, b).unwrap());
++    }
++    // Boolean OR, not parity. Any wrong root bit, nonzero leading bit or
++    // incorrect digit sum makes the public zero limb impossible to satisfy.
++    checks.into_iter().fold(Wire::constant(false), |bad, bit| {
++        let delta = g.xor(&bad, &bit).unwrap();
++        g.assign(delta, Some([bad, bit])).unwrap()
++    })
++}
++
++/// Full-output BLAKE2s and BLAKE2b. All node truncation happens after compression.
++mod blake2 {
++    use alloc::vec::Vec;
++    use super::{from_fn, Builder, Wire};
++    const SIGMA: [[u8; 16]; 10] = [
++        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
++        [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
++        [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
++        [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
++        [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
++        [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
++        [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
++        [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
++        [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
++        [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
++    ];
++    const LANES: [[usize; 4]; 8] = [
++        [0, 4, 8, 12],
++        [1, 5, 9, 13],
++        [2, 6, 10, 14],
++        [3, 7, 11, 15],
++        [0, 5, 10, 15],
++        [1, 6, 11, 12],
++        [2, 7, 8, 13],
++        [3, 4, 9, 14],
++    ];
++    const IV_B: [u64; 8] = [
++        0x6a09e667f3bcc908,
++        0xbb67ae8584caa73b,
++        0x3c6ef372fe94f82b,
++        0xa54ff53a5f1d36f1,
++        0x510e527fade682d1,
++        0x9b05688c2b3e6c1f,
++        0x1f83d9abfb41bd6b,
++        0x5be0cd19137e2179,
++    ];
++    type Word<const W: usize> = [Wire; W];
++    pub type State<const W: usize> = [Word<W>; 8];
++
++    pub fn lit<const W: usize>(n: u64) -> Word<W> {
++        from_fn(|i| Wire::constant((n >> i) & 1 == 1))
++    }
++    fn iv<const W: usize>() -> State<W> {
++        assert!(W == 32 || W == 64);
++        IV_B.map(|x| lit(x >> (64 - W)))
++    }
++    pub fn initial<const W: usize>(personal: &[u8]) -> State<W> {
++        assert!(personal.is_empty() || personal.len() == W / 4);
++        let mut h = iv::<W>();
++        let parameter = 0x01010000 | W as u64;
++        for i in 0..W {
++            h[0][i] = h[0][i].clone().xor(&lit::<W>(parameter)[i]).unwrap();
++        }
++        for (i, b) in personal.iter().enumerate() {
++            for j in 0..8 {
++                let k = i * 8 + j;
++                if b >> j & 1 != 0 {
++                    let wire = &mut h[6 + k / W][k % W];
++                    *wire = wire.clone().xor(&Wire::constant(true)).unwrap();
++                }
++            }
++        }
++        h
++    }
++    pub fn add<const W: usize>(g: &mut Builder, a: &Word<W>, b: &Word<W>) -> Word<W> {
++        let mut carry = Wire::constant(false);
++        from_fn(|i| {
++            let p = g.xor(&a[i], &b[i]).unwrap();
++            let sum = g.xor(&p, &carry).unwrap();
++            if i + 1 < W {
++                let other = g.xor(&a[i], &carry).unwrap();
++                carry = g.assign(a[i].clone(), Some([p, other])).unwrap();
++            }
++            g.derive(sum).unwrap()
++        })
++    }
++    fn xor<const W: usize>(a: &Word<W>, b: &Word<W>, r: usize) -> Word<W> {
++        from_fn(|i| {
++            let j = (i + r) % W;
++            a[j].clone().xor(&b[j]).unwrap()
++        })
++    }
++    fn compress<const W: usize>(
++        g: &mut Builder,
++        h: &State<W>,
++        bits: &[Wire],
++        count: usize,
++        last: bool,
++    ) -> State<W> {
++        assert!(bits.len() <= 16 * W);
++        let m: [Word<W>; 16] = from_fn(|i| {
++            from_fn(|j| {
++                bits.get(i * W + j)
++                    .cloned()
++                    .unwrap_or_else(|| Wire::constant(false))
++            })
++        });
++        let init = iv::<W>();
++        let mut v: [Word<W>; 16] = from_fn(|i| {
++            if i < 8 {
++                h[i].clone()
++            } else {
++                init[i - 8].clone()
++            }
++        });
++        v[12] = xor(&v[12], &lit(count as u64), 0);
++        if last {
++            v[14] = xor(&v[14], &lit(u64::MAX), 0);
++        }
++        let rotations = if W == 32 {
++            [(16, 12), (8, 7)]
++        } else {
++            [(32, 24), (16, 63)]
++        };
++        for round in 0..if W == 32 { 10 } else { 12 } {
++            let order = SIGMA[round % 10];
++            for (i, [a, b, c, d]) in LANES.into_iter().enumerate() {
++                for (half, (s, t)) in rotations.into_iter().enumerate() {
++                    let ab = add(g, &v[a], &v[b]);
++                    let index = order[2 * i + half] as usize;
++                    v[a] = if index * W >= bits.len() {
++                        ab
++                    } else {
++                        add(g, &ab, &m[index])
++                    };
++                    v[d] = xor(&v[d], &v[a], s);
++                    v[c] = add(g, &v[c], &v[d]);
++                    v[b] = xor(&v[b], &v[c], t);
++                }
++            }
++        }
++        from_fn(|i| xor(&h[i], &xor(&v[i], &v[i + 8], 0), 0).map(|b| g.derive(b).unwrap()))
++    }
++    pub fn seeded<const W: usize>(g: &mut Builder, seed: &[Wire]) -> State<W> {
++        compress(g, &initial(&[]), seed, 2 * W, false)
++    }
++    pub fn hash<const W: usize>(
++        g: &mut Builder,
++        mut h: State<W>,
++        prefix: usize,
++        bits: &[Wire],
++    ) -> Vec<Wire> {
++        assert!(!bits.is_empty() && bits.len() % 8 == 0);
++        let blocks = bits.chunks(16 * W);
++        let n = blocks.len();
++        let mut count = prefix;
++        for (i, block) in blocks.enumerate() {
++            count += block.len() / 8;
++            h = compress(g, &h, block, count, i + 1 == n);
++        }
++        h.into_iter().flatten().collect()
++    }
++}
+diff --git a/src/circuit/recovery/proof/keystone_probe.rs b/src/circuit/recovery/proof/keystone_probe.rs
+new file mode 100644
+index 00000000..b390fbd8
+--- /dev/null
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -0,0 +1,75 @@
++//! Sizing probe for a Keystone spend. These are the gates a JoinSplit would
++//! add to open a registered key commitment `C`, show `C` is in a registry,
++//! and check a Bonsai signature on the sighash. Nothing is bound to a field
++//! cell, so any witness bits satisfy them, and proving cost doesn't depend on
++//! the witness values.
++
++use alloc::vec::Vec;
++use core::array;
++
++use halo2_gadgets::{blake2b::binary::hash as blake2b, utilities::blake3::binary::derive_key_block};
++use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder, BinaryWire};
++
++use super::super::tree::{node_context, DEPTH};
++use super::bonsai_probe::{self, PUBLIC_KEY_BYTES, SIGNATURE_BYTES};
++
++/// Which spend-side additions to build on top of the JoinSplit.
++#[derive(Clone, Copy, Debug)]
++pub enum KeystoneExtra {
++    /// Open `C` from the viewing key, `r` and a Bonsai key digest, and prove
++    /// `C` is a leaf of a depth-32 BLAKE3 registry tree.
++    RegistryAndCommitment,
++    /// Also check the Bonsai signature on the sighash, as the Ledger
++    /// benchmark's circuit does.
++    Full,
++}
++
++/// Allocate `n` fresh input bits, counting them.
++fn inputs(g: &mut BinaryCircuitBuilder, n: usize, count: &mut usize) -> Result<Vec<BinaryWire>, &'static str> {
++    *count += n;
++    (0..n).map(|_| g.input()).collect()
++}
++
++/// Add the chosen spend-side gates and return how many inputs they allocated.
++pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<usize, &'static str> {
++    let mut count = 0;
++    // The commitment and registry hashes use word additions, as the
++    // JoinSplit's own membership paths do.
++    *g = core::mem::take(g).with_word_additions(0, 4_000);
++
++    let pk = inputs(g, 8 * PUBLIC_KEY_BYTES, &mut count)?;
++    let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
++    let r = inputs(g, 256, &mut count)?;
++    let keys = inputs(g, 3 * 256, &mut count)?;
++    let mut message = r;
++    message.extend((0..8).map(|bit| BinaryWire::constant(0xfe_u8 >> bit & 1 != 0)));
++    message.extend(keys);
++    message.extend(digest.iter().take(4).flatten().cloned());
++    let commitment = blake2b(g, b"Zcash_ExpandSeed", &message)?;
++
++    let bits: Vec<_> = commitment.iter().flatten().cloned().collect();
++    let leaf = array::from_fn(|w| array::from_fn(|b| bits[w * 32 + b].clone()));
++    let mut node = derive_key_block(g, "Zcash Keystone registry leaf v1", &leaf)?;
++    for level in 0..DEPTH {
++        let direction = inputs(g, 1, &mut count)?.remove(0);
++        let sibling = inputs(g, 256, &mut count)?;
++        let mut block: [[BinaryWire; 32]; 16] = array::from_fn(|_| array::from_fn(|_| BinaryWire::default()));
++        for w in 0..8 {
++            for b in 0..32 {
++                let mine = &node[w][b];
++                let theirs = &sibling[w * 32 + b];
++                let swap = g.and(&g.xor(mine, theirs)?, &direction)?;
++                block[w][b] = g.xor(mine, &swap)?;
++                block[w + 8][b] = g.xor(theirs, &swap)?;
++            }
++        }
++        node = derive_key_block(g, &node_context(level), &block)?;
++    }
++
++    if matches!(extra, KeystoneExtra::Full) {
++        let tx = inputs(g, 256, &mut count)?;
++        let sig = inputs(g, 8 * SIGNATURE_BYTES, &mut count)?;
++        bonsai_probe::verify_signature(g, &tx, &pk, &sig);
++    }
++    Ok(count)
++}
+diff --git a/src/circuit/recovery/testing.rs b/src/circuit/recovery/testing.rs
+index 015d8bdb..2a49b4d6 100644
+--- a/src/circuit/recovery/testing.rs
++++ b/src/circuit/recovery/testing.rs
+@@ -18,7 +18,7 @@ use proptest::{
+ };
+ 
+ use super::{
+-    proof::{paths, RecoveryKey},
++    proof::{keystone_probe::KeystoneExtra, paths, RecoveryKey},
+     tree::{LegacyLeaf, RecoveryPath, RecoveryTree, DEPTH},
+     Fp, InputNote, Instance, IronwoodJoinSplit, OutputNote, FIELD_BYTES, INSTANCE_COLUMNS, NOTES,
+     SIGHASH_BYTES,
+@@ -168,6 +168,34 @@ impl RecoveryBenchmarkFixture {
+         Self::build_with_key(RecoveryKey::from_circuit)
+     }
+ 
++    /// Sizing probe: the same witness, compiled with Keystone spend-side gates
++    /// under `profile` (the Recovery profile when `None`).
++    pub fn build_keystone(
++        extra: KeystoneExtra,
++        profile: Option<halo2_proofs::plonk::hinoki::OpeningProfile<'static>>,
++    ) -> Result<Self, String> {
++        let profile = profile.unwrap_or(super::proof::PROFILE);
++        let mut error = None;
++        let fixture = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            Self::build_with_key(|circuit| {
++                RecoveryKey::compile_keystone(circuit, extra, profile).map_err(|e| {
++                    error = Some(e.clone());
++                    e
++                })
++            })
++        }));
++        match (fixture, error) {
++            (_, Some(e)) => Err(e),
++            (Ok(fixture), None) => Ok(fixture),
++            (Err(_), None) => Err("panicked".into()),
++        }
++    }
++
++    /// Verify a proof against this fixture's public inputs.
++    pub fn verify(&self, proof: &HinokiProof) -> bool {
++        self.key.verify_instances(&self.instances, proof)
++    }
++
+     fn build_with_key(
+         compile: impl FnOnce(&IronwoodJoinSplit<true>) -> Result<RecoveryKey, String>,
+     ) -> Self {

@@ -28,7 +28,9 @@ changes. It compiles the JoinSplit with gates a Keystone spend would add,
 then proves and verifies it. One variant adds opening `C` (two BLAKE2b
 compressions plus a Bonsai key digest) and a depth-32 BLAKE3 registry path.
 The other also adds the Bonsai signature check, ported from
-ledger-bonsai-hinoki at `ebd03c9`. The gates are not bound to field cells,
+ledger-bonsai-hinoki at `ebd03c9`. Each variant tries the Recovery
+opening profile, then a retuned one (first-fold rate 2^-7, second fold 4,
+22 bits of query grinding) that discloses fewer masked values. The gates are not bound to field cells,
 so any witness satisfies them, and cost doesn't depend on the values. Output
 is in `../data/keystone-spend.txt`.
 

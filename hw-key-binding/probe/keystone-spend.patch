@@ -16,10 +16,10 @@ index 113b0e8c..5d311ff3 100644
  
 diff --git a/benches/keystone_spend.rs b/benches/keystone_spend.rs
 new file mode 100644
-index 00000000..815e7151
+index 00000000..b1cb82f2
 --- /dev/null
 +++ b/benches/keystone_spend.rs
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,63 @@
 +//! Sizing probe: prove the recovery JoinSplit with Keystone spend-side gates
 +//! added, and report the commitment size, prove and verify times and proof size.
 +
@@ -31,12 +31,13 @@ index 00000000..815e7151
 +/// Timed proofs per variant.
 +const RUNS: usize = 5;
 +
-+/// The Recovery profile with the larger second fold, which leaves the
-+/// smallest final message for the mask to cover.
-+const WIDE_FOLD: OpeningProfile<'static> = OpeningProfile {
-+    ladder: "beep-mask-pallas-compact:6-8~14-10",
++/// A retuned opening that Hinoki's compact mask accepts at 2^18 packed
++/// words: a lower first-fold rate, the larger second fold, and more query
++/// grinding, so fewer values are disclosed.
++const RETUNED: OpeningProfile<'static> = OpeningProfile {
++    ladder: "beep-mask-pallas-compact:7-8~14-10",
 +    recursive_k: 4,
-+    query_grinding: 18,
++    query_grinding: 22,
 +    row_log: Some(16),
 +    final_log: 0,
 +};
@@ -71,7 +72,7 @@ index 00000000..815e7151
 +fn main() {
 +    report("joinsplit", &RecoveryBenchmarkFixture::build());
 +    for extra in [KeystoneExtra::RegistryAndCommitment, KeystoneExtra::Full] {
-+        for (name, profile) in [("Recovery profile", None), ("second fold 4", Some(WIDE_FOLD))] {
++        for (name, profile) in [("Recovery profile", None), ("retuned 7-8, second fold 4, grinding 22", Some(RETUNED))] {
 +            match RecoveryBenchmarkFixture::build_keystone(extra, profile) {
 +                Ok(fixture) => {
 +                    report(&format!("{extra:?}, {name}"), &fixture);

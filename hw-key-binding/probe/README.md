@@ -60,6 +60,17 @@ on top of `keystone-spend.patch` and then `originals.patch`, which adds a
   rejects forgeries. Output in `../data/spend-bonsai-shrink.txt`.
 - `memory.patch`: heap counts for the in-proof Bonsai variant. Output in
   `../data/spend-bonsai-memory.txt`.
+- `mldsa.patch` (applied on `keystone-spend.patch` alone, bench
+  `mldsa_spend`): register once with a reusable ML-DSA-44 key. The
+  JoinSplit opens a private `C` whose `extra` is the key digest `tr`, proves
+  `C` sits in a depth-32 registry, and checks a FIPS 204 signature by the
+  hidden key on the sighash. Keccak, SampleInBall, ExpandA, UseHint and the
+  checks run in the binary circuit. The NTTs and products run in a field
+  chip on lazily reduced Pallas cells. `MLDSA_VARIANTS=shared` makes the
+  matrix seed a protocol constant. Tests check that real `ml-dsa` 0.1.3
+  signatures prove and verify, and that a one-byte forgery and a changed
+  message don't. Output, with design A, the binding and Bonsai rerun
+  beside it, in `../data/spend-mldsa.md`.
 
 `measure.patch` applies last, on top of any of these stacks, and adds one
 timing bench and one heap bench that measure every variant the same way:

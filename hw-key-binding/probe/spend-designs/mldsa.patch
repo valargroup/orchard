@@ -1,0 +1,2924 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5b584b8b..1c86bf87 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -197,6 +197,12 @@ dependencies = [
+  "rustc-demangle",
+ ]
+ 
++[[package]]
++name = "base64ct"
++version = "1.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
++
+ [[package]]
+ name = "bech32"
+ version = "0.11.1"
+@@ -484,6 +490,12 @@ version = "1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+ 
++[[package]]
++name = "const-oid"
++version = "0.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
++
+ [[package]]
+ name = "constant_time_eq"
+ version = "0.2.6"
+@@ -686,9 +698,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "ctutils"
+-version = "0.4.2"
++version = "0.4.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7d5515a3834141de9eafb9717ad39eea8247b5674e6066c404e8c4b365d2a29e"
++checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+ dependencies = [
+  "cmov",
+ ]
+@@ -750,6 +762,16 @@ dependencies = [
+  "uuid",
+ ]
+ 
++[[package]]
++name = "der"
++version = "0.8.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6a996a108feb8b427a6e12fcf6af4aa83409b79d72c15337d7741368131ee004"
++dependencies = [
++ "const-oid",
++ "zeroize",
++]
++
+ [[package]]
+ name = "derive_builder"
+ version = "0.9.0"
+@@ -775,6 +797,15 @@ dependencies = [
+  "syn 1.0.109",
+ ]
+ 
++[[package]]
++name = "digest"
++version = "0.11.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
++dependencies = [
++ "crypto-common",
++]
++
+ [[package]]
+ name = "dirs"
+ version = "6.0.0"
+@@ -1265,6 +1296,7 @@ version = "0.4.15"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
+ dependencies = [
++ "ctutils",
+  "typenum",
+ ]
+ 
+@@ -1502,6 +1534,16 @@ dependencies = [
+  "zeroize",
+ ]
+ 
++[[package]]
++name = "keccak"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8f198d1db720e4940b5a493201d199d9f24f568f8f746bd13706243a2f71598"
++dependencies = [
++ "cfg-if",
++ "cpufeatures",
++]
++
+ [[package]]
+ name = "lazy_static"
+ version = "1.4.0"
+@@ -1659,6 +1701,32 @@ dependencies = [
+  "simd-adler32",
+ ]
+ 
++[[package]]
++name = "ml-dsa"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f"
++dependencies = [
++ "crypto-common",
++ "ctutils",
++ "hybrid-array",
++ "module-lattice",
++ "pkcs8",
++ "shake",
++ "signature",
++]
++
++[[package]]
++name = "module-lattice"
++version = "0.2.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4"
++dependencies = [
++ "ctutils",
++ "hybrid-array",
++ "num-traits",
++]
++
+ [[package]]
+ name = "moxcms"
+ version = "0.7.11"
+@@ -1851,6 +1919,7 @@ dependencies = [
+  "lazy_static",
+  "libc",
+  "memuse",
++ "ml-dsa",
+  "nonempty",
+  "pasta_curves",
+  "plotters",
+@@ -1933,6 +2002,16 @@ version = "0.2.13"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8afb450f006bf6385ca15ef45d71d2288452bc3683ce2e2cacc0d18e4be60b58"
+ 
++[[package]]
++name = "pkcs8"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
++dependencies = [
++ "der",
++ "spki",
++]
++
+ [[package]]
+ name = "pkg-config"
+ version = "0.3.27"
+@@ -2536,6 +2615,17 @@ dependencies = [
+  "serde",
+ ]
+ 
++[[package]]
++name = "shake"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a"
++dependencies = [
++ "digest",
++ "keccak",
++ "sponge-cursor",
++]
++
+ [[package]]
+ name = "shardtree"
+ version = "0.8.0"
+@@ -2554,6 +2644,15 @@ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+ 
++[[package]]
++name = "signature"
++version = "3.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
++dependencies = [
++ "digest",
++]
++
+ [[package]]
+ name = "simd-adler32"
+ version = "0.3.7"
+@@ -2602,6 +2701,22 @@ dependencies = [
+  "lock_api",
+ ]
+ 
++[[package]]
++name = "spki"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
++dependencies = [
++ "base64ct",
++ "der",
++]
++
++[[package]]
++name = "sponge-cursor"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
++
+ [[package]]
+ name = "stable_deref_trait"
+ version = "1.2.0"
+diff --git a/Cargo.toml b/Cargo.toml
+index 5d311ff3..f1e12f81 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -101,6 +101,7 @@ rev = "05349366226b02caa462b019ce924d10474a7646"
+ 
+ [dev-dependencies]
+ criterion = "0.5"
++ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc"] }
+ hex = "0.4"
+ proptest = "1"
+ rand = { version = "0.10", features = ["chacha", "std", "std_rng", "sys_rng", "thread_rng"] }
+@@ -176,6 +177,11 @@ name = "hw_memory"
+ harness = false
+ required-features = ["recovery-circuit"]
+ 
++[[bench]]
++name = "mldsa_spend"
++harness = false
++required-features = ["recovery-circuit"]
++
+ [[bench]]
+ name = "keystone_spend"
+ harness = false
+diff --git a/benches/mldsa_spend.rs b/benches/mldsa_spend.rs
+new file mode 100644
+index 00000000..811078f8
+--- /dev/null
++++ b/benches/mldsa_spend.rs
+@@ -0,0 +1,140 @@
++//! Sizing probe: prove the recovery JoinSplit with an in-proof ML-DSA-44
++//! check by a hidden registered key, in the standard and shared-matrix
++//! variants. Reports slot counts, commitment size, prove and verify times,
++//! proof size and the compiled key's live heap.
++
++use std::{
++    alloc::{GlobalAlloc, Layout, System},
++    sync::atomic::{AtomicUsize, Ordering::Relaxed},
++    time::Instant,
++};
++
++use halo2_proofs::plonk::hinoki::OpeningProfile;
++use ml_dsa::{ExpandedSigningKey, MlDsa44};
++use orchard::circuit::MldsaBenchmarkFixture;
++
++/// Wraps the system allocator, tracking live heap bytes and their peak.
++struct Counting;
++
++static LIVE: AtomicUsize = AtomicUsize::new(0);
++static PEAK: AtomicUsize = AtomicUsize::new(0);
++
++unsafe impl GlobalAlloc for Counting {
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        let ptr = System.alloc(layout);
++        if !ptr.is_null() {
++            let live = LIVE.fetch_add(layout.size(), Relaxed) + layout.size();
++            PEAK.fetch_max(live, Relaxed);
++        }
++        ptr
++    }
++
++    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
++        System.dealloc(ptr, layout);
++        LIVE.fetch_sub(layout.size(), Relaxed);
++    }
++
++    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
++        let new = System.realloc(ptr, layout, size);
++        if !new.is_null() {
++            if size > layout.size() {
++                let live = LIVE.fetch_add(size - layout.size(), Relaxed) + size - layout.size();
++                PEAK.fetch_max(live, Relaxed);
++            } else {
++                LIVE.fetch_sub(layout.size() - size, Relaxed);
++            }
++        }
++        new
++    }
++}
++
++#[global_allocator]
++static ALLOCATOR: Counting = Counting;
++
++/// Timed proofs per variant, after one warm-up.
++const RUNS: usize = 5;
++
++/// The retuned opening the Keystone probe uses past 2^17 packed words.
++const RETUNED: OpeningProfile<'static> = OpeningProfile {
++    ladder: "beep-mask-pallas-compact:7-8~14-10",
++    recursive_k: 4,
++    query_grinding: 22,
++    row_log: Some(16),
++    final_log: 0,
++};
++
++/// Median, minimum and maximum of a sample, for printing.
++fn median(mut v: Vec<f64>) -> String {
++    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
++    format!("{:.0} ({:.0}–{:.0})", v[v.len() / 2], v[0], v[v.len() - 1])
++}
++
++/// MiB, for printing.
++fn mib(bytes: usize) -> f64 {
++    bytes as f64 / (1 << 20) as f64
++}
++
++/// Build one variant, then prove and verify a warm-up and `RUNS` timed runs.
++fn measure(shared: bool, pk: &[u8], sig: &[u8]) {
++    let name = if shared { "shared matrix" } else { "standard" };
++    for (profile_name, profile) in [("Recovery profile", None), ("retuned 7-8, second fold 4, grinding 22", Some(RETUNED))] {
++        let base = LIVE.load(Relaxed);
++        PEAK.store(base, Relaxed);
++        let start = Instant::now();
++        let fixture = match MldsaBenchmarkFixture::build(shared, pk, sig, profile) {
++            Ok(fixture) => fixture,
++            Err(e) => {
++                println!("{name}, {profile_name}: rejected: {e}");
++                continue;
++            }
++        };
++        let compile = start.elapsed().as_secs_f64();
++        let (compiled_peak, ready) = (PEAK.load(Relaxed) - base, LIVE.load(Relaxed) - base);
++        print!("{}", fixture.report());
++        PEAK.store(LIVE.load(Relaxed), Relaxed);
++        let (mut prove, mut verify, mut bytes) = (Vec::new(), Vec::new(), 0);
++        for run in 0..=RUNS {
++            let start = Instant::now();
++            let proof = fixture.prove().expect("prove").to_bytes();
++            let elapsed = start.elapsed().as_secs_f64() * 1e3;
++            bytes = proof.len();
++            let start = Instant::now();
++            assert!(fixture.decode_and_verify(&proof));
++            if run > 0 {
++                prove.push(elapsed);
++                verify.push(start.elapsed().as_secs_f64() * 1e3);
++            }
++        }
++        let prove_peak = PEAK.load(Relaxed) - base;
++        let (arithmetic, total) = fixture.opening_columns();
++        println!(
++            "{name}, {profile_name}: packed_words {} columns {arithmetic}/{total} prove {} ms verify {} ms proof {bytes} B \
++             compile {compile:.1} s key heap ready {:.0} MiB (compile peak {:.0} MiB, prove peak {:.0} MiB)",
++            fixture.packed_words(),
++            median(prove),
++            median(verify),
++            mib(ready),
++            mib(compiled_peak),
++            mib(prove_peak),
++        );
++        return;
++    }
++}
++
++/// Sign the fixture's sighash with a fixed ML-DSA-44 key and measure each
++/// variant that `MLDSA_VARIANTS` names.
++fn main() {
++    println!(
++        "binary-only forward butterfly: {:.0} slots on average",
++        MldsaBenchmarkFixture::binary_butterfly_slots()
++    );
++    let key = ExpandedSigningKey::<MlDsa44>::from_seed(&[7; 32].into());
++    let sig = key
++        .sign_deterministic(&MldsaBenchmarkFixture::SIGHASH, &[])
++        .expect("empty context");
++    let pk = key.verifying_key().encode();
++    let variants = std::env::var("MLDSA_VARIANTS").unwrap_or_else(|_| "shared,standard".into());
++    for variant in variants.split(',') {
++        measure(variant == "shared", &pk, &sig.encode());
++    }
++}
+diff --git a/src/circuit.rs b/src/circuit.rs
+index c9061dcd..942c899f 100644
+--- a/src/circuit.rs
++++ b/src/circuit.rs
+@@ -1425,6 +1425,10 @@ pub use recovery::RecoveryBenchmarkFixture;
+ #[cfg(feature = "recovery-circuit")]
+ pub use recovery::KeystoneExtra;
+ 
++/// Sizing probe: the recovery fixture with an in-proof ML-DSA-44 check.
++#[cfg(feature = "recovery-circuit")]
++pub use recovery::MldsaBenchmarkFixture;
++
+ /// A checked fixture for benchmarking a hardware wallet's one-time key binding.
+ #[cfg(feature = "recovery-circuit")]
+ pub use recovery::KeyBindingBenchmarkFixture;
+diff --git a/src/circuit/recovery.rs b/src/circuit/recovery.rs
+index bbf4b32f..23713db5 100644
+--- a/src/circuit/recovery.rs
++++ b/src/circuit/recovery.rs
+@@ -144,6 +144,7 @@ mod tree;
+ pub use binding::KeyBindingBenchmarkFixture;
+ pub use testing::RecoveryBenchmarkFixture;
+ pub use proof::keystone_probe::KeystoneExtra;
++pub use proof::mldsa_probe::MldsaBenchmarkFixture;
+ #[cfg(test)]
+ mod tests;
+ 
+@@ -198,6 +199,7 @@ const ROOT_REGION: &str = "BLAKE3 recovery root";
+ #[derive(Clone)]
+ struct Config {
+     primary: Column<InstanceColumn>,
++    sighash: Column<InstanceColumn>,
+     advices: [Column<Advice>; sinsemilla::K],
+     /// The leaf and root cells of both paths, which only the binary circuit constrains.
+     membership: Column<Advice>,
+@@ -259,6 +261,7 @@ impl Config {
+         let output_hashes = core::array::from_fn(|_| first_hash.second_lane(meta));
+         Self {
+             primary,
++            sighash,
+             advices,
+             membership,
+             input_hashes: [first_hash, second_hash],
+diff --git a/src/circuit/recovery/proof.rs b/src/circuit/recovery/proof.rs
+index ddc3b548..acc22cf1 100644
+--- a/src/circuit/recovery/proof.rs
++++ b/src/circuit/recovery/proof.rs
+@@ -17,6 +17,7 @@ mod binary;
+ mod bonsai_probe;
+ pub(crate) mod keystone_probe;
+ mod layout;
++pub(crate) mod mldsa_probe;
+ mod preimages;
+ 
+ /// Preserve the domain of the original signed recovery transcript.
+diff --git a/src/circuit/recovery/proof/binary.rs b/src/circuit/recovery/proof/binary.rs
+index 63d4668e..a246bab2 100644
+--- a/src/circuit/recovery/proof/binary.rs
++++ b/src/circuit/recovery/proof/binary.rs
+@@ -110,6 +110,16 @@ impl Recipe {
+         &self,
+         paths: &[RecoveryPath; NOTES],
+         hash_preimages: &[Vec<u8>],
++    ) -> Result<Vec<bool>, &'static str> {
++        self.witness_inputs_with(paths, hash_preimages, &[])
++    }
++
++    /// As [`Self::witness_inputs`], with `known` as the first probe inputs.
++    pub(super) fn witness_inputs_with(
++        &self,
++        paths: &[RecoveryPath; NOTES],
++        hash_preimages: &[Vec<u8>],
++        known: &[bool],
+     ) -> Result<Vec<bool>, &'static str> {
+         if hash_preimages.len() != self.hash_bytes.len()
+             || hash_preimages
+@@ -145,9 +155,13 @@ impl Recipe {
+                 .iter()
+                 .flat_map(|message| message_bits(message)),
+         );
++        if known.len() > self.extra_inputs {
++            return Err("more known probe inputs than the probe allocated");
++        }
++        inputs.extend_from_slice(known);
+         // Unbound probe gates accept any bits; use a fixed pattern.
+         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+-        inputs.extend((0..self.extra_inputs).map(|_| {
++        inputs.extend((known.len()..self.extra_inputs).map(|_| {
+             state ^= state << 13;
+             state ^= state >> 7;
+             state ^= state << 17;
+diff --git a/src/circuit/recovery/proof/layout.rs b/src/circuit/recovery/proof/layout.rs
+index 618afd30..000219f5 100644
+--- a/src/circuit/recovery/proof/layout.rs
++++ b/src/circuit/recovery/proof/layout.rs
+@@ -9,11 +9,11 @@ use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
+ use halo2_gadgets::blake2b::binary::{CapturedHash, CapturedHashes};
+ use halo2_proofs::plonk::{
+     hinoki::{advice_column_index, CellAddress, CircuitLayout},
+-    ConstraintSystem,
++    Circuit, ConstraintSystem,
+ };
+ 
+ use super::super::{
+-    payment::LEAF_REGION, Config, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION, ROOT_LIMBS,
++    payment::LEAF_REGION, Config, Fp, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION, ROOT_LIMBS,
+     ROOT_REGION, ROW_LOG,
+ };
+ use super::preimages;
+@@ -32,6 +32,15 @@ pub(super) struct Layout {
+ impl Layout {
+     pub(super) fn from_circuit<const BINARY_BLAKE2B: bool>(
+         circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
++    ) -> Result<Self, String> {
++        Self::from_any::<BINARY_BLAKE2B, _>(circuit, |_, _, _| {})
++    }
++
++    /// As [`Self::from_circuit`] for any circuit that configures the JoinSplit
++    /// first, also showing every assigned cell to `visit`.
++    pub(super) fn from_any<const BINARY_BLAKE2B: bool, C: Circuit<Fp>>(
++        circuit: &C,
++        mut visit: impl FnMut(usize, &str, CellAddress),
+     ) -> Result<Self, String> {
+         let config = Config::configure::<BINARY_BLAKE2B>(&mut ConstraintSystem::default());
+         // Every lane shares the capture columns of the first.
+@@ -41,6 +50,7 @@ impl Layout {
+         let mut leaves = BTreeMap::<_, Vec<CellAddress>>::new();
+         let mut roots = BTreeMap::<_, Vec<CellAddress>>::new();
+         let synthesized = CircuitLayout::from_circuit(ROW_LOG, circuit, |region, name, cell| {
++            visit(region, name, cell);
+             if name == LEAF_REGION {
+                 leaves.entry(region).or_default().push(cell);
+             } else if name == ROOT_REGION {
+diff --git a/src/circuit/recovery/proof/mldsa_probe.rs b/src/circuit/recovery/proof/mldsa_probe.rs
+new file mode 100644
+index 00000000..183afc2f
+--- /dev/null
++++ b/src/circuit/recovery/proof/mldsa_probe.rs
+@@ -0,0 +1,374 @@
++//! Sizing probe for the register-once ML-DSA design. The recovery JoinSplit
++//! also opens a private `C` that commits to the ML-DSA-44 key digest `tr`,
++//! shows `C` is in a depth-32 registry, and checks a FIPS 204 signature by
++//! that hidden key on the public sighash.
++//!
++//! The binary circuit runs SHAKE, SampleInBall, ExpandA, UseHint and the
++//! checks. A field chip runs the NTTs and products on lazily reduced cells.
++//! With `SHARED`, the matrix seed is a protocol constant, so `Â` is a circuit
++//! constant and ExpandA leaves the proof.
++
++mod chip;
++mod gadget;
++mod keccak;
++mod native;
++
++use alloc::{string::String, sync::Arc, vec::Vec};
++use core::fmt::{self, Write as _};
++
++use halo2_proofs::{
++    circuit::{Layouter, SimpleFloorPlanner},
++    plonk::{
++        hinoki::{advice_column_index, BinaryCircuitBuilder, HinokiKey, HinokiProof, OpeningProfile},
++        Circuit, ConstraintSystem, Error,
++    },
++};
++
++use super::super::{
++    testing::{join_split_fixture, FIXTURE_SIGHASH},
++    tree::RecoveryPath,
++    Config, Fp, IronwoodJoinSplit, INSTANCE_COLUMNS, NOTES, ROW_LOG,
++};
++use super::{binary, instance_refs, instance_shape, layout, preimages, RecoveryKey, PROFILE, RECOVERY_HASH_WORD_BUDGETS, TRANSCRIPT_DOMAIN};
++
++/// Everything the prover needs beyond the JoinSplit witness.
++struct Witness {
++    values: Vec<[u128; chip::COLS]>,
++    /// The verifier gadget's inputs, in allocation order.
++    bits: Vec<bool>,
++}
++
++impl Witness {
++    /// The witness for `sig` on `sighash` under `pk`. Invalid signatures still
++    /// give a witness, which the circuit rejects.
++    fn new(plan: &chip::Plan, pk: &[u8], sig: &[u8], sighash: &[u8; 32]) -> Result<Self, String> {
++        let key = native::decode_pk(pk).ok_or("ML-DSA public key length")?;
++        let s = native::decode_sig(sig).ok_or("ML-DSA signature length")?;
++        let c = native::sample_in_ball(&s.ctilde);
++        let ahat = native::expand_a(&key.rho);
++        let w = native::w_approx(&ahat, &key.t1, &s.z, &c);
++        let split: Vec<(u32, u32)> = w.iter().flatten().map(|&r| chip::rounding(r)).collect();
++        let span = 1i64 << native::Z_BITS;
++        let inputs = chip::Inputs {
++            zz: s.z.map(|p| p.map(|z| (z + native::GAMMA1 - native::BETA - 1).rem_euclid(span) as u32)),
++            t1: key.t1,
++            cv: c.map(|x| (i32::from(x) + 1) as u32),
++            ahat,
++            sighash: *sighash,
++            bad: !native::verify(pk, sighash, sig),
++        };
++        Ok(Self {
++            values: chip::values(plan, &inputs),
++            bits: gadget::input_bits(plan.shared, pk, &s, &split, sighash),
++        })
++    }
++}
++
++/// The JoinSplit with the ML-DSA chip beside it.
++struct MldsaSpend<const SHARED: bool> {
++    inner: IronwoodJoinSplit<true>,
++    /// The protocol's matrix seed in the shared variant.
++    rho: [u8; 32],
++    witness: Option<Arc<Witness>>,
++}
++
++impl<const SHARED: bool> Circuit<Fp> for MldsaSpend<SHARED> {
++    type Config = (Config, chip::ChipConfig);
++    type FloorPlanner = SimpleFloorPlanner;
++
++    fn without_witnesses(&self) -> Self {
++        Self {
++            inner: self.inner.without_witnesses(),
++            rho: self.rho,
++            witness: None,
++        }
++    }
++
++    fn configure(meta: &mut ConstraintSystem<Fp>) -> Self::Config {
++        let inner = IronwoodJoinSplit::<true>::configure(meta);
++        let chip = chip::ChipConfig::configure(meta, inner.sighash, chip::plan(SHARED));
++        (inner, chip)
++    }
++
++    fn synthesize(&self, (inner, chip): Self::Config, mut layouter: impl Layouter<Fp>) -> Result<(), Error> {
++        self.inner.synthesize(inner, layouter.namespace(|| "joinsplit"))?;
++        let matrix = SHARED.then(|| native::expand_a(&self.rho));
++        chip.assign(
++            layouter.namespace(|| "mldsa"),
++            chip::plan(SHARED),
++            matrix.as_ref(),
++            self.witness.as_ref().map(|w| w.values.as_slice()),
++        )
++    }
++}
++
++impl RecoveryKey {
++    /// Compile the JoinSplit with the ML-DSA check, and describe its size.
++    fn compile_mldsa<const SHARED: bool>(
++        spend: &MldsaSpend<SHARED>,
++        profile: OpeningProfile<'_>,
++    ) -> Result<(Self, String), String> {
++        let plan = chip::plan(SHARED);
++        let mut start: Option<usize> = None;
++        let layout = layout::Layout::from_any::<true, _>(spend, |_, name, (_, row)| {
++            if name == chip::CHIP_REGION {
++                start = Some(start.map_or(row, |s| s.min(row)));
++            }
++        })?;
++        let start = start.ok_or("missing ML-DSA chip region")?;
++        let (_, config) = MldsaSpend::<SHARED>::configure(&mut ConstraintSystem::default());
++        let cells = plan.cells(start, |col| advice_column_index(config.column(col)));
++        let mut meter = gadget::Meter::default();
++        let mut marks = [0; 3];
++        let (binary, recipe) = binary::compile_with(
++            BinaryCircuitBuilder::new().with_constant_folding(),
++            layout.leaves,
++            layout.roots,
++            &layout.hashes,
++            RECOVERY_HASH_WORD_BUDGETS,
++            |g| {
++                marks[0] = g.bit_count();
++                let verified = gadget::verify(g, SHARED.then_some(&spend.rho), &cells, &mut meter)?;
++                marks[1] = g.bit_count();
++                let extra = gadget::registry(g, &verified.tr, &mut meter)?;
++                marks[2] = g.bit_count();
++                Ok(verified.inputs + extra)
++            },
++        )?;
++        let mut report = String::new();
++        let total = binary.bit_count();
++        let _ = writeln!(
++            report,
++            "binary slots {total}: JoinSplit {}, ML-DSA verify {}, C and registry {}, after the probe {}",
++            marks[0],
++            marks[1] - marks[0],
++            marks[2] - marks[1],
++            total - marks[2],
++        );
++        for (label, slots) in &meter.parts {
++            let _ = writeln!(report, "  {label}: {slots}");
++        }
++        let _ = writeln!(report, "  SHAKE permutations: {}", meter.permutations);
++        let field: u64 = plan.bits.iter().map(|(_, b)| b).sum();
++        let _ = writeln!(
++            report,
++            "field chip: {} rows, about {field} packed bits ({} words of 128) by the probe's own count",
++            plan.rows.len(),
++            field.div_ceil(128),
++        );
++        for (section, bits) in &plan.bits {
++            let _ = writeln!(report, "  {section}: {bits} bits");
++        }
++        let key = HinokiKey::from_circuit_with_separated_binary(
++            ROW_LOG,
++            spend,
++            TRANSCRIPT_DOMAIN,
++            Some(instance_shape()),
++            binary,
++            profile,
++        )?;
++        Ok((Self { key, recipe }, report))
++    }
++
++    /// Prove the JoinSplit and the ML-DSA check together.
++    fn prove_mldsa<const SHARED: bool>(
++        &self,
++        spend: &MldsaSpend<SHARED>,
++        instances: &[&[Fp]],
++        paths: &[RecoveryPath; NOTES],
++    ) -> Result<HinokiProof, String> {
++        if !self.check_instance(instances) {
++            return Err("invalid Recovery public inputs".into());
++        }
++        let witness = spend.witness.as_ref().ok_or("missing ML-DSA witness")?;
++        let preimages = preimages::capture(&spend.inner)?;
++        let inputs = self
++            .recipe
++            .witness_inputs_with(paths, &preimages, &witness.bits)
++            .map_err(String::from)?;
++        self.key.prove_circuit_with_binary(spend, instances, &inputs)
++    }
++}
++
++/// Slots of one forward NTT butterfly done in the binary circuit instead,
++/// averaged over FIPS 204's twiddles.
++pub(crate) fn binary_butterfly_slots() -> f64 {
++    let zetas = native::zetas();
++    let total: usize = zetas[1..].iter().map(|&z| gadget::binary_butterfly(u64::from(z))).sum();
++    total as f64 / (zetas.len() - 1) as f64
++}
++
++enum Spend {
++    Standard(MldsaSpend<false>),
++    Shared(MldsaSpend<true>),
++}
++
++/// Sizing probe: the recovery JoinSplit plus an in-proof ML-DSA-44 check by
++/// a hidden registered key.
++pub struct MldsaBenchmarkFixture {
++    spend: Spend,
++    key: RecoveryKey,
++    instances: [Vec<Fp>; INSTANCE_COLUMNS],
++    paths: [RecoveryPath; NOTES],
++    report: String,
++}
++
++impl fmt::Debug for MldsaBenchmarkFixture {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        f.debug_struct("MldsaBenchmarkFixture").finish_non_exhaustive()
++    }
++}
++
++impl MldsaBenchmarkFixture {
++    /// The sighash that the fixture's statement carries and the key signs.
++    pub const SIGHASH: [u8; 32] = FIXTURE_SIGHASH;
++
++    /// Compile the key for one variant and prepare the witness for `sig`.
++    /// The shared variant takes the key's `ρ` as the protocol constant.
++    pub fn build(
++        shared: bool,
++        pk: &[u8],
++        sig: &[u8],
++        profile: Option<OpeningProfile<'static>>,
++    ) -> Result<Self, String> {
++        let (circuit, instance) = join_split_fixture();
++        let inner = circuit.with_blake2b::<true>();
++        let paths = super::paths(&inner)?;
++        let rho: [u8; 32] = pk
++            .get(..32)
++            .and_then(|r| r.try_into().ok())
++            .ok_or("ML-DSA public key length")?;
++        let witness = Some(Arc::new(Witness::new(chip::plan(shared), pk, sig, &Self::SIGHASH)?));
++        let profile = profile.unwrap_or(PROFILE);
++        let (spend, key, report) = if shared {
++            let spend = MldsaSpend::<true> { inner, rho, witness };
++            let (key, report) = RecoveryKey::compile_mldsa(&spend, profile)?;
++            (Spend::Shared(spend), key, report)
++        } else {
++            let spend = MldsaSpend::<false> { inner, rho, witness };
++            let (key, report) = RecoveryKey::compile_mldsa(&spend, profile)?;
++            (Spend::Standard(spend), key, report)
++        };
++        Ok(Self {
++            spend,
++            key,
++            instances: instance
++                .to_halo2_instance()
++                .try_into()
++                .map_err(|_| String::from("recovery instance columns"))?,
++            paths,
++            report,
++        })
++    }
++
++    /// Slot and cell counts by part.
++    pub fn report(&self) -> &str {
++        &self.report
++    }
++
++    /// Prove with the signature the fixture was built with.
++    pub fn prove(&self) -> Result<HinokiProof, String> {
++        let instances = instance_refs(&self.instances);
++        match &self.spend {
++            Spend::Standard(s) => self.key.prove_mldsa(s, &instances, &self.paths),
++            Spend::Shared(s) => self.key.prove_mldsa(s, &instances, &self.paths),
++        }
++    }
++
++    /// Prove with another key and signature under the same compiled key. The
++    /// JoinSplit witness is rebuilt from the same deterministic fixture.
++    pub fn prove_signature(&self, pk: &[u8], sig: &[u8]) -> Result<HinokiProof, String> {
++        let instances = instance_refs(&self.instances);
++        match &self.spend {
++            Spend::Standard(s) => {
++                let witness = Some(Arc::new(Witness::new(chip::plan(false), pk, sig, &Self::SIGHASH)?));
++                let other = MldsaSpend::<false> { inner: join_split_fixture().0.with_blake2b::<true>(), rho: s.rho, witness };
++                self.key.prove_mldsa(&other, &instances, &self.paths)
++            }
++            Spend::Shared(s) => {
++                let witness = Some(Arc::new(Witness::new(chip::plan(true), pk, sig, &Self::SIGHASH)?));
++                let other = MldsaSpend::<true> { inner: join_split_fixture().0.with_blake2b::<true>(), rho: s.rho, witness };
++                self.key.prove_mldsa(&other, &instances, &self.paths)
++            }
++        }
++    }
++
++    /// Verify a proof against the fixture's public inputs.
++    pub fn verify(&self, proof: &HinokiProof) -> bool {
++        self.key.verify_instances(&self.instances, proof)
++    }
++
++    /// Decode a proof and verify it.
++    pub fn decode_and_verify(&self, bytes: &[u8]) -> bool {
++        self.key
++            .decode_proof(&self.instances, bytes)
++            .is_some_and(|proof| self.key.verify_instances(&self.instances, &proof))
++    }
++
++    /// Size of the masked BEEP commitment domain in packed words.
++    pub fn packed_words(&self) -> usize {
++        self.key.packed_words()
++    }
++
++    /// Arithmetic opening columns and total columns in the commitment grid.
++    pub fn opening_columns(&self) -> (usize, usize) {
++        self.key.opening_columns()
++    }
++
++    /// Slots of one binary-only NTT butterfly, for the layout comparison.
++    pub fn binary_butterfly_slots() -> f64 {
++        binary_butterfly_slots()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use halo2_proofs::dev::MockProver;
++
++    use super::*;
++
++    /// Run the JoinSplit and chip under the mock prover with `edit` applied
++    /// to the chip's witness.
++    fn mock<const SHARED: bool>(edit: impl FnOnce(&mut Witness)) -> Result<(), Vec<halo2_proofs::dev::VerifyFailure>> {
++        let msg = MldsaBenchmarkFixture::SIGHASH;
++        let (pk, sig) = gadget::tests::sign(7, &msg);
++        let (circuit, instance) = join_split_fixture();
++        let mut witness = Witness::new(chip::plan(SHARED), &pk, &sig, &msg).unwrap();
++        edit(&mut witness);
++        let spend = MldsaSpend::<SHARED> {
++            inner: circuit.with_blake2b::<true>(),
++            rho: pk[..32].try_into().unwrap(),
++            witness: Some(Arc::new(witness)),
++        };
++        MockProver::run(ROW_LOG, &spend, instance.to_halo2_instance()).unwrap().verify()
++    }
++
++    #[test]
++    fn chip_satisfies_the_field_relation() {
++        mock::<true>(|_| {}).unwrap();
++        mock::<false>(|_| {}).unwrap();
++        // A wrong NTT output: the butterfly gate fails.
++        assert!(mock::<true>(|w| w.values[2000][chip::Col::Oa as usize] += 1).is_err());
++    }
++
++    #[test]
++    fn mldsa_spend_accepts_valid_and_rejects_forgeries() {
++        let msg = MldsaBenchmarkFixture::SIGHASH;
++        let (pk, sig) = gadget::tests::sign(7, &msg);
++        let mut other_msg = msg;
++        other_msg[0] ^= 1;
++        let (_, other) = gadget::tests::sign(7, &other_msg);
++        let mut forged = sig.clone();
++        // A byte of z.
++        forged[100] ^= 1;
++        for shared in [true, false] {
++            let fixture = MldsaBenchmarkFixture::build(shared, &pk, &sig, None).unwrap();
++            let proof = fixture.prove().unwrap();
++            assert!(fixture.decode_and_verify(&proof.to_bytes()), "shared {shared}");
++            for bad in [&forged, &other] {
++                let result = fixture.prove_signature(&pk, bad);
++                assert!(result.map_or(true, |p| !fixture.verify(&p)), "shared {shared}");
++            }
++        }
++    }
++}
+diff --git a/src/circuit/recovery/proof/mldsa_probe/chip.rs b/src/circuit/recovery/proof/mldsa_probe/chip.rs
+new file mode 100644
+index 00000000..d1d0f2f0
+--- /dev/null
++++ b/src/circuit/recovery/proof/mldsa_probe/chip.rs
+@@ -0,0 +1,742 @@
++//! The field side of the ML-DSA probe. The NTTs, the pointwise products and
++//! the rounding inputs run on lazily reduced integers in Pallas cells, so a
++//! modular product costs a few range-checked limbs instead of a binary
++//! multiplier. Every gate holds over the integers because all terms stay far
++//! below the Pallas modulus.
++
++use alloc::{
++    collections::{BTreeMap, BTreeSet},
++    format,
++    vec,
++    vec::Vec,
++};
++use core::array;
++use std::sync::OnceLock;
++
++use ff::{Field, PrimeField};
++use halo2_proofs::{
++    circuit::{Cell, Layouter, Region, Value},
++    plonk::{
++        hinoki::CellAddress, Advice, Column, ConstraintSystem, Error, Expression, Fixed,
++        Instance as InstanceColumn, TableColumn, VirtualCells,
++    },
++    poly::Rotation,
++};
++
++use super::super::super::Fp;
++use super::{
++    gadget::Cells,
++    native::{self, BETA, D, F_INV, GAMMA1, GAMMA2, K, L, N, Q},
++};
++
++/// The name of the chip's single region, which key compilation looks up.
++pub(super) const CHIP_REGION: &str = "mldsa chip";
++/// Range-table limbs.
++const LIMB: u8 = 15;
++/// `t = TL + 2^15·TH` stays below `2^23`.
++const T_HIGH: u8 = 8;
++const T_MAX: u128 = (1 << 23) - 1;
++/// `zz = z + Z_OFFSET` lies in `[0, 2·Z_OFFSET]` exactly when `|z| < γ1 − β`.
++const Z_OFFSET: u128 = (GAMMA1 - BETA - 1) as u128;
++const Z_BITS: u8 = 18;
++const Z_HIGH: u8 = Z_BITS - LIMB;
++const T1_BITS: u8 = native::T1_BITS as u8;
++/// The challenge enters as `v = c + 1` in two bits.
++const C_BITS: u8 = 2;
++const R1_BITS: u8 = 6;
++const U_BITS: u8 = 18;
++/// Bits of a coefficient below `q`, as ExpandA binds them.
++const COEFF_BITS: u8 = 23;
++
++/// Advice columns, by role.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
++pub(super) enum Col {
++    A,
++    B,
++    Tl,
++    Th,
++    K0,
++    K1,
++    K2,
++    K3,
++    Oa,
++    Ob,
++    P0,
++    P1,
++    P2,
++    P3,
++    Z0,
++    Z1,
++    Z2,
++    Z3,
++    Ch,
++    T1h,
++    R1,
++    U,
++}
++
++pub(super) const COLS: usize = 22;
++const K_COLS: [Col; 4] = [Col::K0, Col::K1, Col::K2, Col::K3];
++const P_COLS: [Col; L] = [Col::P0, Col::P1, Col::P2, Col::P3];
++const Z_COLS: [Col; L] = [Col::Z0, Col::Z1, Col::Z2, Col::Z3];
++
++/// What a row computes.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum Kind {
++    /// Forward NTT butterfly: `t = ζ·b`, `a + t`, `a − t`.
++    Ct,
++    /// Inverse NTT butterfly: `a + b`, `ζ·(a − b)`.
++    Gs,
++    /// One coefficient of `Σ Â·ẑ − ĉ·t̂1·2^d`.
++    Pw,
++    /// One output of the last inverse layer, scaled and split for rounding.
++    Fin,
++    /// The range check `|z| < γ1 − β`.
++    Zr,
++    /// The two sighash words, copied from the instance.
++    SigHash,
++    /// The binary circuit's `bad` bit, forced to zero.
++    Zero,
++}
++
++/// Where a row input comes from.
++#[derive(Clone, Copy, Debug)]
++pub(super) enum Src {
++    None,
++    /// An earlier row's cell, copied.
++    Cell(u32, Col),
++    /// A fresh `t1` cell, bound to the key's bits (`i·N + n`).
++    T1(u16),
++    /// A fresh challenge cell `c + 1`, bound to SampleInBall's output.
++    C(u16),
++}
++
++#[derive(Clone, Debug)]
++pub(super) struct Row {
++    pub(super) kind: Kind,
++    /// `[A, B]` for butterflies and rounding, `[Z0..Z3, Ch, T1h]` for products.
++    ins: [Src; 6],
++    /// Coefficient index `poly·N + n`, for products, rounding and range rows.
++    at: u16,
++    zeta: u64,
++    cb: u64,
++    cb_neg: bool,
++    offa: u128,
++    offb: u128,
++    limbs: [u8; 4],
++    /// Inferred widths of `Oa` and `Ob`.
++    out: [u8; 2],
++}
++
++/// The chip's rows and the cells the binary circuit binds.
++#[derive(Debug)]
++pub(crate) struct Plan {
++    pub(super) shared: bool,
++    pub(super) rows: Vec<Row>,
++    t1: Vec<(u32, Col)>,
++    c: Vec<(u32, Col)>,
++    ahat: Vec<(u32, Col)>,
++    fin: Vec<u32>,
++    sighash: u32,
++    zero: u32,
++    pub(super) ranges: BTreeSet<(Col, u8)>,
++    /// Estimated packed bits the cells of each section define.
++    pub(crate) bits: Vec<(&'static str, u64)>,
++}
++
++/// The largest value of a `w`-bit cell.
++fn max(w: u8) -> u128 {
++    (1u128 << w) - 1
++}
++
++/// Bits needed to hold `x`.
++fn bits(x: u128) -> u8 {
++    (u128::BITS - x.leading_zeros()) as u8
++}
++
++/// The least multiple of `q` at least `x`.
++fn round_up_q(x: u128) -> u128 {
++    x.div_ceil(u128::from(Q)) * u128::from(Q)
++}
++
++/// Split a quotient bound into 15-bit range limbs, low first.
++fn limbs(kmax: u128) -> [u8; 4] {
++    let w = bits(kmax);
++    assert!(w <= 4 * LIMB, "quotient fits four limbs");
++    array::from_fn(|l| w.saturating_sub(LIMB * l as u8).min(LIMB))
++}
++
++/// The plan for one variant, built once.
++pub(crate) fn plan(shared: bool) -> &'static Plan {
++    static PLANS: [OnceLock<Plan>; 2] = [OnceLock::new(), OnceLock::new()];
++    PLANS[usize::from(shared)].get_or_init(|| Plan::new(shared))
++}
++
++impl Plan {
++    /// Lay out the norm checks, the forward NTTs of `z`, `c` and `t1`, the
++    /// products and the inverse NTTs, then the sighash and `bad` rows.
++    fn new(shared: bool) -> Self {
++        let mut plan = Self {
++            shared,
++            rows: Vec::new(),
++            t1: vec![(0, Col::A); K * N],
++            c: vec![(0, Col::A); N],
++            ahat: if shared { Vec::new() } else { vec![(0, Col::A); K * L * N] },
++            fin: vec![0; K * N],
++            sighash: 0,
++            zero: 0,
++            ranges: BTreeSet::new(),
++            bits: Vec::new(),
++        };
++        let z: Vec<[(Src, u8); N]> = (0..L)
++            .map(|j| {
++                array::from_fn(|n| {
++                    let row = plan.push("z norm", Row::new(Kind::Zr, [Src::None; 6], (j * N + n) as u16));
++                    (Src::Cell(row, Col::A), Z_BITS)
++                })
++            })
++            .collect();
++        let z_offset = u128::from(Q) - Z_OFFSET;
++        let zh: Vec<_> = z.into_iter().map(|p| plan.forward(p, z_offset)).collect();
++        let ch = plan.forward(array::from_fn(|n| (Src::C(n as u16), C_BITS)), u128::from(Q) - 1);
++        let t1h: Vec<_> = (0..K)
++            .map(|i| plan.forward(array::from_fn(|n| (Src::T1((i * N + n) as u16), T1_BITS)), 0))
++            .collect();
++        let w: Vec<[(Src, u8); N]> = (0..K)
++            .map(|i| array::from_fn(|n| plan.pointwise(i, n, &zh, &ch[n], &t1h[i][n])))
++            .collect();
++        for (i, poly) in w.into_iter().enumerate() {
++            plan.inverse(i, poly);
++        }
++        plan.sighash = plan.push("sighash", Row::new(Kind::SigHash, [Src::None; 6], 0));
++        plan.zero = plan.push("bad bit", Row::new(Kind::Zero, [Src::None; 6], 0));
++        plan
++    }
++
++    /// Append a row, record its fresh inputs and ranges, and count its new cells.
++    fn push(&mut self, section: &'static str, row: Row) -> u32 {
++        let index = self.rows.len() as u32;
++        let mut defined = 0u64;
++        for (slot, src) in row.ins.iter().enumerate() {
++            let col = [Col::A, Col::B][slot.min(1)];
++            match *src {
++                Src::T1(x) => {
++                    self.t1[usize::from(x)] = (index, col);
++                    defined += u64::from(T1_BITS);
++                }
++                Src::C(x) => {
++                    self.c[usize::from(x)] = (index, col);
++                    defined += u64::from(C_BITS);
++                }
++                _ => {}
++            }
++        }
++        for (col, w) in row.ranges() {
++            self.ranges.insert((col, w));
++            defined += u64::from(w);
++        }
++        defined += match row.kind {
++            Kind::Ct | Kind::Gs => u64::from(row.out[0]) + u64::from(row.out[1]),
++            Kind::Pw => 23 + if self.shared { 0 } else { L as u64 * u64::from(COEFF_BITS) },
++            Kind::Fin => u64::from(R1_BITS + U_BITS),
++            Kind::Zr => u64::from(Z_BITS),
++            Kind::SigHash => 256,
++            Kind::Zero => 1,
++        };
++        match self.bits.iter_mut().find(|(name, _)| *name == section) {
++            Some((_, total)) => *total += defined,
++            None => self.bits.push((section, defined)),
++        }
++        self.rows.push(row);
++        index
++    }
++
++    /// FIPS 204 Algorithm 41 on lazily reduced cells. The first layer adds
++    /// `offset`, a multiple of `q` minus the inputs' bias.
++    fn forward(&mut self, mut cur: [(Src, u8); N], offset: u128) -> [(Src, u8); N] {
++        let z = native::zetas();
++        let (mut m, mut len, mut first) = (0, N / 2, true);
++        while len >= 1 {
++            for start in (0..N).step_by(2 * len) {
++                m += 1;
++                for j in start..start + len {
++                    let ((sa, wa), (sb, wb)) = (cur[j], cur[j + len]);
++                    let off = if first { offset } else { 0 };
++                    let zeta = u64::from(z[m]);
++                    let mut row = Row::new(Kind::Ct, [sa, sb, Src::None, Src::None, Src::None, Src::None], 0);
++                    row.zeta = zeta;
++                    (row.offa, row.offb) = (off, off);
++                    row.limbs = limbs(u128::from(zeta) * (max(wb) + off) / u128::from(Q));
++                    row.out = [bits(max(wa) + off + T_MAX), bits(max(wa) + off + 2 * u128::from(Q))];
++                    let out = row.out;
++                    let r = self.push("forward NTT", row);
++                    cur[j] = (Src::Cell(r, Col::Oa), out[0]);
++                    cur[j + len] = (Src::Cell(r, Col::Ob), out[1]);
++                }
++            }
++            len /= 2;
++            first = false;
++        }
++        cur
++    }
++
++    /// One coefficient of row `i` of `Â ∘ ẑ − ĉ ∘ t̂1·2^d`.
++    fn pointwise(&mut self, i: usize, n: usize, zh: &[[(Src, u8); N]], ch: &(Src, u8), t1h: &(Src, u8)) -> (Src, u8) {
++        let ins = [zh[0][n].0, zh[1][n].0, zh[2][n].0, zh[3][n].0, ch.0, t1h.0];
++        let mut row = Row::new(Kind::Pw, ins, (i * N + n) as u16);
++        row.offa = round_up_q((1u128 << D) * max(ch.1) * max(t1h.1));
++        let products: u128 = zh.iter().map(|p| u128::from(Q - 1) * max(p[n].1)).sum();
++        row.limbs = limbs((products + row.offa) / u128::from(Q));
++        let r = self.push("pointwise", row);
++        if !self.shared {
++            for (j, col) in P_COLS.into_iter().enumerate() {
++                self.ahat[(i * L + j) * N + n] = (r, col);
++            }
++        }
++        (Src::Cell(r, Col::Oa), 23)
++    }
++
++    /// FIPS 204 Algorithm 42 for row `i`, ending in rounding rows that carry
++    /// the scale `256^-1` and the last twiddle.
++    fn inverse(&mut self, i: usize, mut cur: [(Src, u8); N]) {
++        let z = native::zetas();
++        let (mut m, mut len) = (N, 1);
++        while len < N / 2 {
++            for start in (0..N).step_by(2 * len) {
++                m -= 1;
++                let zeta = u64::from(Q - z[m]);
++                for j in start..start + len {
++                    let ((sa, wa), (sb, wb)) = (cur[j], cur[j + len]);
++                    let mut row = Row::new(Kind::Gs, [sa, sb, Src::None, Src::None, Src::None, Src::None], 0);
++                    row.zeta = zeta;
++                    row.offb = round_up_q(max(wb));
++                    row.limbs = limbs(u128::from(zeta) * (max(wa) + row.offb) / u128::from(Q));
++                    row.out = [bits(max(wa) + max(wb)), 23];
++                    let out = row.out;
++                    let r = self.push("inverse NTT", row);
++                    cur[j] = (Src::Cell(r, Col::Oa), out[0]);
++                    cur[j + len] = (Src::Cell(r, Col::Ob), out[1]);
++                }
++            }
++            len *= 2;
++        }
++        assert_eq!(m, 2, "one block of the last layer remains");
++        let fz = F_INV * u64::from(Q - z[1]) % u64::from(Q);
++        let gamma2 = GAMMA2 as u128;
++        for j in 0..N / 2 {
++            let ((sa, wa), (sb, wb)) = (cur[j], cur[j + N / 2]);
++            let ins = [sa, sb, Src::None, Src::None, Src::None, Src::None];
++            let mut a = Row::new(Kind::Fin, ins, (i * N + j) as u16);
++            (a.zeta, a.cb) = (F_INV, F_INV);
++            a.limbs = limbs((u128::from(F_INV) * (max(wa) + max(wb)) + gamma2) / u128::from(Q));
++            self.fin[i * N + j] = self.push("final layer and rounding", a);
++            let mut b = Row::new(Kind::Fin, ins, (i * N + j + N / 2) as u16);
++            (b.zeta, b.cb, b.cb_neg) = (fz, fz, true);
++            let bias = round_up_q(max(wb));
++            b.offb = u128::from(fz) * bias;
++            b.limbs = limbs((u128::from(fz) * (max(wa) + bias) + gamma2) / u128::from(Q));
++            self.fin[i * N + j + N / 2] = self.push("final layer and rounding", b);
++        }
++    }
++
++    /// Absolute addresses of the bound cells, given the region's first row
++    /// and each column's advice index.
++    pub(super) fn cells(&self, start: usize, index: impl Fn(Col) -> usize) -> Cells {
++        let at = |&(row, col): &(u32, Col)| -> CellAddress { (index(col), start + row as usize) };
++        Cells {
++            t1: self.t1.iter().map(at).collect(),
++            c: self.c.iter().map(at).collect(),
++            ahat: self.ahat.iter().map(at).collect(),
++            r1: self.fin.iter().map(|&row| at(&(row, Col::R1))).collect(),
++            u: self.fin.iter().map(|&row| at(&(row, Col::U))).collect(),
++            sighash: [at(&(self.sighash, Col::A)), at(&(self.sighash, Col::B))],
++            bad: at(&(self.zero, Col::A)),
++        }
++    }
++}
++
++impl Row {
++    /// A row with no constants or limbs yet.
++    fn new(kind: Kind, ins: [Src; 6], at: u16) -> Self {
++        Self { kind, ins, at, zeta: 0, cb: 0, cb_neg: false, offa: 0, offb: 0, limbs: [0; 4], out: [0; 2] }
++    }
++
++    /// The range lookups this row enables, by column and width.
++    fn ranges(&self) -> Vec<(Col, u8)> {
++        let mut out = match self.kind {
++            Kind::Ct | Kind::Gs | Kind::Pw => vec![(Col::Tl, LIMB), (Col::Th, T_HIGH)],
++            Kind::Zr => return vec![(Col::Tl, LIMB), (Col::Th, Z_HIGH), (Col::K0, LIMB), (Col::K1, Z_HIGH)],
++            Kind::Fin => Vec::new(),
++            Kind::SigHash | Kind::Zero => return Vec::new(),
++        };
++        out.extend(K_COLS.into_iter().zip(self.limbs).filter(|&(_, w)| w > 0));
++        out
++    }
++}
++
++/// The honest split `2γ2·R1 + U − γ2 + 1` of a coefficient `r < q`. It equals
++/// `r` or `r − q`, so `R1 mod 44` is FIPS 204's `r1` and `U ≥ γ2` says `r0 > 0`.
++pub(super) fn rounding(r: u32) -> (u32, u32) {
++    if i64::from(r) == i64::from(Q) - GAMMA2 {
++        return (44, 0);
++    }
++    let (r1, r0) = native::decompose(r);
++    (r1, (r0 + GAMMA2 - 1) as u32)
++}
++
++/// The values of the chip's inputs.
++pub(super) struct Inputs {
++    /// `z + γ1 − β − 1`, wrapped into 18 bits when `z` is out of range.
++    pub(super) zz: [[u32; N]; L],
++    pub(super) t1: [[u32; N]; K],
++    /// `c + 1`.
++    pub(super) cv: [u32; N],
++    pub(super) ahat: [[[u32; N]; L]; K],
++    pub(super) sighash: [u8; 32],
++    pub(super) bad: bool,
++}
++
++/// Every cell value of the plan, row by row.
++pub(super) fn values(plan: &Plan, inputs: &Inputs) -> Vec<[u128; COLS]> {
++    let q = u128::from(Q);
++    let mut vals: Vec<[u128; COLS]> = Vec::with_capacity(plan.rows.len());
++    for row in &plan.rows {
++        let get = |vals: &[[u128; COLS]], src: Src| -> u128 {
++            match src {
++                Src::None => 0,
++                Src::Cell(r, c) => vals[r as usize][c as usize],
++                Src::T1(x) => u128::from(inputs.t1[usize::from(x) / N][usize::from(x) % N]),
++                Src::C(n) => u128::from(inputs.cv[usize::from(n)]),
++            }
++        };
++        let mut v = [0u128; COLS];
++        let split = |v: &mut [u128; COLS], t: u128, k: u128| {
++            (v[Col::Tl as usize], v[Col::Th as usize]) = (t & 0x7fff, t >> LIMB);
++            for (l, col) in K_COLS.into_iter().enumerate() {
++                v[col as usize] = k >> (usize::from(LIMB) * l) & 0x7fff;
++            }
++        };
++        let (a, b) = (get(&vals, row.ins[0]), get(&vals, row.ins[1]));
++        let (i, n) = (usize::from(row.at) / N, usize::from(row.at) % N);
++        match row.kind {
++            Kind::Ct => {
++                let x = u128::from(row.zeta) * (b + row.offb);
++                let t = x % q;
++                split(&mut v, t, x / q);
++                v[Col::Oa as usize] = a + row.offa + t;
++                v[Col::Ob as usize] = a + row.offa + 2 * q - t;
++            }
++            Kind::Gs => {
++                let x = u128::from(row.zeta) * (a + row.offb - b);
++                split(&mut v, x % q, x / q);
++                v[Col::Oa as usize] = a + b;
++                v[Col::Ob as usize] = x % q;
++            }
++            Kind::Pw => {
++                let z: [u128; L] = array::from_fn(|j| get(&vals, row.ins[j]));
++                let (ch, t1h) = (get(&vals, row.ins[4]), get(&vals, row.ins[5]));
++                let mut sum = row.offa - (1u128 << D) * ch * t1h;
++                for j in 0..L {
++                    let p = u128::from(inputs.ahat[i][j][n]);
++                    sum += p * z[j];
++                    v[P_COLS[j] as usize] = p;
++                    v[Z_COLS[j] as usize] = z[j];
++                }
++                split(&mut v, sum % q, sum / q);
++                (v[Col::Ch as usize], v[Col::T1h as usize]) = (ch, t1h);
++                v[Col::Oa as usize] = sum % q;
++            }
++            Kind::Fin => {
++                let lhs = u128::from(row.zeta) * a + row.offb;
++                let lhs = if row.cb_neg { lhs - u128::from(row.cb) * b } else { lhs + u128::from(row.cb) * b };
++                let (r1, u) = rounding((lhs % q) as u32);
++                let r = 2 * GAMMA2 as i128 * i128::from(r1) + i128::from(u) - GAMMA2 as i128 + 1;
++                let k = (lhs as i128 - r) / q as i128;
++                split(&mut v, 0, k as u128);
++                (v[Col::R1 as usize], v[Col::U as usize]) = (u128::from(r1), u128::from(u));
++            }
++            Kind::Zr => {
++                let zz = u128::from(inputs.zz[i][n]);
++                let rest = (2 * Z_OFFSET).wrapping_sub(zz) & max(Z_BITS);
++                v[Col::A as usize] = zz;
++                (v[Col::Tl as usize], v[Col::Th as usize]) = (zz & 0x7fff, zz >> LIMB);
++                (v[Col::K0 as usize], v[Col::K1 as usize]) = (rest & 0x7fff, rest >> LIMB);
++            }
++            Kind::SigHash => {
++                let word = |w: usize| u128::from_le_bytes(inputs.sighash[16 * w..16 * w + 16].try_into().unwrap());
++                (v[Col::A as usize], v[Col::B as usize]) = (word(0), word(1));
++            }
++            Kind::Zero => v[Col::A as usize] = u128::from(inputs.bad),
++        }
++        if !matches!(row.kind, Kind::Zr | Kind::SigHash | Kind::Zero | Kind::Pw) {
++            (v[Col::A as usize], v[Col::B as usize]) = (a, b);
++        }
++        vals.push(v);
++    }
++    vals
++}
++
++/// The chip's columns, gates and range lookups.
++#[derive(Clone, Debug)]
++pub(crate) struct ChipConfig {
++    adv: [Column<Advice>; COLS],
++    zeta: Column<Fixed>,
++    cb: Column<Fixed>,
++    offa: Column<Fixed>,
++    offb: Column<Fixed>,
++    fa: [Column<Fixed>; L],
++    /// Gate selectors: Ct, Gs, Pw with bound `Â`, Pw with constant `Â`, Fin, Zr, Zero.
++    sel: [Column<Fixed>; 7],
++    ranges: BTreeMap<(Col, u8), Column<Fixed>>,
++    tables: BTreeMap<u8, TableColumn>,
++    instance: Column<InstanceColumn>,
++}
++
++/// `2^e` as a constant expression.
++fn pow2(e: u32) -> Expression<Fp> {
++    Expression::Constant(Fp::from_u128(1u128 << e))
++}
++
++/// `x` as a constant expression.
++fn constant(x: u128) -> Expression<Fp> {
++    Expression::Constant(Fp::from_u128(x))
++}
++
++impl ChipConfig {
++    /// Configure the chip for `plan`, reading the sighash from `instance`.
++    pub(crate) fn configure(meta: &mut ConstraintSystem<Fp>, instance: Column<InstanceColumn>, plan: &Plan) -> Self {
++        let adv: [Column<Advice>; COLS] = array::from_fn(|_| meta.advice_column());
++        for column in adv {
++            meta.enable_equality(column);
++        }
++        let [zeta, cb, offa, offb] = array::from_fn(|_| meta.fixed_column());
++        let fa: [Column<Fixed>; L] = array::from_fn(|_| meta.fixed_column());
++        let sel: [Column<Fixed>; 7] = array::from_fn(|_| meta.fixed_column());
++        let q = || constant(u128::from(Q));
++        let cell = |m: &mut VirtualCells<'_, Fp>, c: Col| m.query_advice(adv[c as usize], Rotation::cur());
++        let fixed = |m: &mut VirtualCells<'_, Fp>, c: Column<Fixed>| m.query_fixed(c);
++        let t = |m: &mut VirtualCells<'_, Fp>| cell(m, Col::Tl) + cell(m, Col::Th) * pow2(15);
++        let k = |m: &mut VirtualCells<'_, Fp>| {
++            cell(m, Col::K0) + cell(m, Col::K1) * pow2(15) + cell(m, Col::K2) * pow2(30) + cell(m, Col::K3) * pow2(45)
++        };
++        meta.create_gate("mldsa forward butterfly", |m| {
++            let s = fixed(m, sel[0]);
++            let (a, b, oa, ob) = (cell(m, Col::A), cell(m, Col::B), cell(m, Col::Oa), cell(m, Col::Ob));
++            let (t, k, z, fa_, fb) = (t(m), k(m), fixed(m, zeta), fixed(m, offa), fixed(m, offb));
++            vec![
++                s.clone() * (z * (b + fb) - k * q() - t.clone()),
++                s.clone() * (oa - a.clone() - fa_.clone() - t.clone()),
++                s * (ob - a - fa_ - q() * Fp::from(2) + t),
++            ]
++        });
++        meta.create_gate("mldsa inverse butterfly", |m| {
++            let s = fixed(m, sel[1]);
++            let (a, b, oa, ob) = (cell(m, Col::A), cell(m, Col::B), cell(m, Col::Oa), cell(m, Col::Ob));
++            let (t, k, z, fb) = (t(m), k(m), fixed(m, zeta), fixed(m, offb));
++            vec![
++                s.clone() * (oa - a.clone() - b.clone()),
++                s.clone() * (z * (a - b + fb) - k * q() - t.clone()),
++                s * (ob - t),
++            ]
++        });
++        for (index, bound) in [(2, true), (3, false)] {
++            meta.create_gate("mldsa pointwise", |m| {
++                let s = fixed(m, sel[index]);
++                let mut sum = fixed(m, offa) - pow2(D) * cell(m, Col::Ch) * cell(m, Col::T1h);
++                for j in 0..L {
++                    let entry = if bound { cell(m, P_COLS[j]) } else { fixed(m, fa[j]) };
++                    sum = sum + entry * cell(m, Z_COLS[j]);
++                }
++                let (t, k, oa) = (t(m), k(m), cell(m, Col::Oa));
++                vec![s.clone() * (sum - k * q() - t.clone()), s * (oa - t)]
++            });
++        }
++        meta.create_gate("mldsa rounding", |m| {
++            let s = fixed(m, sel[4]);
++            let gamma2 = GAMMA2 as u128;
++            let r = cell(m, Col::R1) * constant(2 * gamma2) + cell(m, Col::U) - constant(gamma2 - 1);
++            let lhs = fixed(m, zeta) * cell(m, Col::A) + fixed(m, cb) * cell(m, Col::B) + fixed(m, offb);
++            vec![s * (lhs - k(m) * q() - r)]
++        });
++        meta.create_gate("mldsa z norm", |m| {
++            let s = fixed(m, sel[5]);
++            let a = cell(m, Col::A);
++            let rest = cell(m, Col::K0) + cell(m, Col::K1) * pow2(15);
++            vec![s.clone() * (a.clone() - t(m)), s * (constant(2 * Z_OFFSET) - a - rest)]
++        });
++        meta.create_gate("mldsa bad bit", |m| vec![fixed(m, sel[6]) * cell(m, Col::A)]);
++
++        let tables: BTreeMap<u8, TableColumn> = plan
++            .ranges
++            .iter()
++            .map(|&(_, w)| w)
++            .collect::<BTreeSet<_>>()
++            .into_iter()
++            .map(|w| (w, meta.lookup_table_column()))
++            .collect();
++        let ranges = plan
++            .ranges
++            .iter()
++            .map(|&(col, w)| {
++                let s = meta.fixed_column();
++                let table = tables[&w];
++                meta.lookup(|m| vec![(m.query_fixed(s) * m.query_advice(adv[col as usize], Rotation::cur()), table)]);
++                ((col, w), s)
++            })
++            .collect();
++        Self { adv, zeta, cb, offa, offb, fa, sel, ranges, tables, instance }
++    }
++
++    /// The advice column holding `col`.
++    pub(super) fn column(&self, col: Col) -> Column<Advice> {
++        self.adv[col as usize]
++    }
++
++    /// Assign the range tables and the chip's region. `matrix` is the
++    /// constant `Â` of the shared variant.
++    pub(crate) fn assign(
++        &self,
++        mut layouter: impl Layouter<Fp>,
++        plan: &Plan,
++        matrix: Option<&[[[u32; N]; L]; K]>,
++        values: Option<&[[u128; COLS]]>,
++    ) -> Result<(), Error> {
++        for (&w, &table) in &self.tables {
++            layouter.assign_table(
++                || format!("mldsa range {w}"),
++                |mut t| {
++                    for v in 0..1u64 << w {
++                        t.assign_cell(|| "range", table, v as usize, || Value::known(Fp::from(v)))?;
++                    }
++                    Ok(())
++                },
++            )?;
++        }
++        layouter.assign_region(
++            || CHIP_REGION,
++            |mut region| {
++                let mut outs: Vec<[Option<Cell>; 3]> = vec![[None; 3]; plan.rows.len()];
++                for (r, row) in plan.rows.iter().enumerate() {
++                    self.assign_row(&mut region, r, row, &mut outs, matrix, values)?;
++                }
++                Ok(())
++            },
++        )
++    }
++
++    /// Assign one row's selectors, constants and cells, copying its inputs
++    /// from the cells that produced them.
++    fn assign_row(
++        &self,
++        region: &mut Region<'_, Fp>,
++        r: usize,
++        row: &Row,
++        outs: &mut [[Option<Cell>; 3]],
++        matrix: Option<&[[[u32; N]; L]; K]>,
++        values: Option<&[[u128; COLS]]>,
++    ) -> Result<(), Error> {
++        let fixed = |region: &mut Region<'_, Fp>, column: Column<Fixed>, x: Fp| {
++            region.assign_fixed(|| "mldsa fixed", column, r, || Value::known(x)).map(|_| ())
++        };
++        let value = |col: Col| values.map_or(Value::unknown(), |v| Value::known(Fp::from_u128(v[r][col as usize])));
++        let put = |region: &mut Region<'_, Fp>, outs: &[[Option<Cell>; 3]], col: Col, src: Src| -> Result<Cell, Error> {
++            let cell = region.assign_advice(|| "mldsa", self.adv[col as usize], r, || value(col))?.cell();
++            if let Src::Cell(from, which) = src {
++                let slot = match which {
++                    Col::A => 0,
++                    Col::Oa => 1,
++                    Col::Ob => 2,
++                    _ => unreachable!("only A, Oa and Ob feed later rows"),
++                };
++                let source = outs[from as usize][slot].expect("sources precede their uses");
++                region.constrain_equal(cell, source)?;
++            }
++            Ok(cell)
++        };
++        for (col, w) in row.ranges() {
++            fixed(region, self.ranges[&(col, w)], Fp::ONE)?;
++        }
++        let selector = match row.kind {
++            Kind::Ct => Some(0),
++            Kind::Gs => Some(1),
++            Kind::Pw if matrix.is_none() => Some(2),
++            Kind::Pw => Some(3),
++            Kind::Fin => Some(4),
++            Kind::Zr => Some(5),
++            Kind::Zero => Some(6),
++            Kind::SigHash => None,
++        };
++        if let Some(s) = selector {
++            fixed(region, self.sel[s], Fp::ONE)?;
++        }
++        let limbs = |region: &mut Region<'_, Fp>| -> Result<(), Error> {
++            for (col, w) in K_COLS.into_iter().zip(row.limbs) {
++                if w > 0 {
++                    put(region, outs, col, Src::None)?;
++                } else {
++                    region.assign_advice_from_constant(|| "mldsa zero limb", self.adv[col as usize], r, Fp::ZERO)?;
++                }
++            }
++            Ok(())
++        };
++        match row.kind {
++            Kind::Ct | Kind::Gs => {
++                fixed(region, self.zeta, Fp::from(row.zeta))?;
++                fixed(region, self.offa, Fp::from_u128(row.offa))?;
++                fixed(region, self.offb, Fp::from_u128(row.offb))?;
++                put(region, outs, Col::A, row.ins[0])?;
++                put(region, outs, Col::B, row.ins[1])?;
++                put(region, outs, Col::Tl, Src::None)?;
++                put(region, outs, Col::Th, Src::None)?;
++                limbs(region)?;
++                outs[r][1] = Some(put(region, outs, Col::Oa, Src::None)?);
++                outs[r][2] = Some(put(region, outs, Col::Ob, Src::None)?);
++            }
++            Kind::Pw => {
++                fixed(region, self.offa, Fp::from_u128(row.offa))?;
++                let (i, n) = (usize::from(row.at) / N, usize::from(row.at) % N);
++                for j in 0..L {
++                    put(region, outs, Z_COLS[j], row.ins[j])?;
++                    match matrix {
++                        Some(a) => fixed(region, self.fa[j], Fp::from(u64::from(a[i][j][n])))?,
++                        None => {
++                            put(region, outs, P_COLS[j], Src::None)?;
++                        }
++                    }
++                }
++                put(region, outs, Col::Ch, row.ins[4])?;
++                put(region, outs, Col::T1h, row.ins[5])?;
++                put(region, outs, Col::Tl, Src::None)?;
++                put(region, outs, Col::Th, Src::None)?;
++                limbs(region)?;
++                outs[r][1] = Some(put(region, outs, Col::Oa, Src::None)?);
++            }
++            Kind::Fin => {
++                fixed(region, self.zeta, Fp::from(row.zeta))?;
++                let cb = Fp::from(row.cb);
++                fixed(region, self.cb, if row.cb_neg { -cb } else { cb })?;
++                fixed(region, self.offb, Fp::from_u128(row.offb))?;
++                put(region, outs, Col::A, row.ins[0])?;
++                put(region, outs, Col::B, row.ins[1])?;
++                limbs(region)?;
++                put(region, outs, Col::R1, Src::None)?;
++                put(region, outs, Col::U, Src::None)?;
++            }
++            Kind::Zr => {
++                outs[r][0] = Some(put(region, outs, Col::A, Src::None)?);
++                for col in [Col::Tl, Col::Th, Col::K0, Col::K1] {
++                    put(region, outs, col, Src::None)?;
++                }
++            }
++            Kind::SigHash => {
++                for (word, col) in [Col::A, Col::B].into_iter().enumerate() {
++                    region.assign_advice_from_instance(|| "mldsa sighash", self.instance, word, self.adv[col as usize], r)?;
++                }
++            }
++            Kind::Zero => {
++                put(region, outs, Col::A, Src::None)?;
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/src/circuit/recovery/proof/mldsa_probe/gadget.rs b/src/circuit/recovery/proof/mldsa_probe/gadget.rs
+new file mode 100644
+index 00000000..eea653f4
+--- /dev/null
++++ b/src/circuit/recovery/proof/mldsa_probe/gadget.rs
+@@ -0,0 +1,714 @@
++//! The binary side of the ML-DSA probe. It hashes the hidden key, derives the
++//! challenge, expands the matrix in the standard variant, applies the hints,
++//! recomputes the challenge hash, and folds every check into one `bad` bit
++//! that a field gate forces to zero. The NTTs run in the field chip.
++
++use alloc::{vec, vec::Vec};
++use core::array;
++
++use halo2_gadgets::{blake2b::binary::hash as blake2b, utilities::blake3::binary::derive_key_block};
++use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder as Builder, BinaryWire as W, CellAddress};
++
++use super::super::super::tree::{node_context, DEPTH};
++use super::{
++    keccak,
++    native::{self, Signature, CTILDE_BYTES, GAMMA2, K, L, N, OMEGA, Q, SHAKE128_RATE, SHAKE256_RATE, TAU},
++};
++
++/// XOR two wires of one builder.
++pub(super) fn xor(a: &W, b: &W) -> W {
++    a.clone().xor(b).expect("probe wires share one builder")
++}
++
++/// Complement a wire.
++pub(super) fn not(a: &W) -> W {
++    xor(a, &W::constant(true))
++}
++
++/// `linear ⊕ l·r`, folding constant factors so that they allocate no slot.
++pub(super) fn mul_add(g: &mut Builder, linear: W, l: &W, r: &W) -> W {
++    match (l.constant_value(), r.constant_value()) {
++        (Some(false), _) | (_, Some(false)) => linear,
++        (Some(true), _) => xor(&linear, r),
++        (_, Some(true)) => xor(&linear, l),
++        _ => g
++            .assign(linear, Some([l.clone(), r.clone()]))
++            .expect("probe wires share one builder"),
++    }
++}
++
++/// `l ∧ r`.
++fn and(g: &mut Builder, l: &W, r: &W) -> W {
++    mul_add(g, W::constant(false), l, r)
++}
++
++/// `l ∨ r`.
++fn or(g: &mut Builder, l: &W, r: &W) -> W {
++    mul_add(g, xor(l, r), l, r)
++}
++
++/// OR of all wires.
++fn or_all(g: &mut Builder, wires: impl IntoIterator<Item = W>) -> W {
++    wires.into_iter().fold(W::constant(false), |acc, w| or(g, &acc, &w))
++}
++
++/// AND of all wires.
++fn and_all(g: &mut Builder, wires: impl IntoIterator<Item = W>) -> W {
++    wires.into_iter().fold(W::constant(true), |acc, w| and(g, &acc, &w))
++}
++
++/// Give a wire its own slot, as bindings need.
++fn slot(g: &mut Builder, w: W) -> W {
++    g.assign(w, None).expect("probe wires share one builder")
++}
++
++/// Keep an affine form as one derived wire.
++fn derive(g: &mut Builder, w: W) -> W {
++    g.derive(w).expect("probe wires share one builder")
++}
++
++/// Little-endian constant bits.
++fn constant_bits(value: u64, n: usize) -> Vec<W> {
++    (0..n).map(|b| W::constant(value >> b & 1 == 1)).collect()
++}
++
++/// `n` fresh input bits.
++fn inputs(g: &mut Builder, n: usize) -> Vec<W> {
++    (0..n)
++        .map(|_| g.input().expect("probe slot count fits u32"))
++        .collect()
++}
++
++/// `x ≥ c` for little-endian `x`.
++fn ge_const(g: &mut Builder, x: &[W], c: u64) -> W {
++    if x.len() < 64 && c >> x.len() != 0 {
++        return W::constant(false);
++    }
++    let mut ge = W::constant(true);
++    for (k, b) in x.iter().enumerate() {
++        ge = if c >> k & 1 == 1 { and(g, b, &ge) } else { or(g, b, &ge) };
++    }
++    ge
++}
++
++/// `x = c` for little-endian `x`.
++fn eq_const(g: &mut Builder, x: &[W], c: u64) -> W {
++    let literals: Vec<W> = x
++        .iter()
++        .enumerate()
++        .map(|(k, b)| if c >> k & 1 == 1 { b.clone() } else { not(b) })
++        .collect();
++    and_all(g, literals)
++}
++
++/// `a = b`.
++fn eq(g: &mut Builder, a: &[W], b: &[W]) -> W {
++    let literals: Vec<W> = a.iter().zip(b).map(|(x, y)| not(&xor(x, y))).collect();
++    and_all(g, literals)
++}
++
++/// `a < b`: the borrow out of `a − b`.
++fn lt(g: &mut Builder, a: &[W], b: &[W]) -> W {
++    let mut borrow = W::constant(false);
++    for (x, y) in a.iter().zip(b) {
++        // borrow' = maj(¬x, y, borrow) = ¬x ⊕ (¬x ⊕ y)(¬x ⊕ borrow).
++        let nx = not(x);
++        borrow = mul_add(g, nx.clone(), &xor(&nx, y), &xor(&nx, &borrow));
++    }
++    borrow
++}
++
++/// `v + e` and its carry out, for a bit `e`.
++fn increment(g: &mut Builder, v: &[W], e: &W) -> (Vec<W>, W) {
++    let mut carry = e.clone();
++    let sum = v
++        .iter()
++        .map(|b| {
++            let s = derive(g, xor(b, &carry));
++            carry = and(g, b, &carry);
++            s
++        })
++        .collect();
++    (sum, carry)
++}
++
++/// `a + b mod 2^n`.
++fn add(g: &mut Builder, a: &[W], b: &[W]) -> Vec<W> {
++    let mut carry = W::constant(false);
++    let n = a.len();
++    a.iter()
++        .zip(b)
++        .enumerate()
++        .map(|(k, (x, y))| {
++            let s = derive(g, xor(&xor(x, y), &carry));
++            if k + 1 < n {
++                // maj(x, y, carry) = x ⊕ (x ⊕ y)(x ⊕ carry).
++                carry = mul_add(g, x.clone(), &xor(x, y), &xor(x, &carry));
++            }
++            s
++        })
++        .collect()
++}
++
++/// The number of set bits, little-endian, by full-adder column compression.
++fn popcount(g: &mut Builder, bits: &[W]) -> Vec<W> {
++    let mut columns: Vec<Vec<W>> = vec![bits.to_vec()];
++    let mut k = 0;
++    while k < columns.len() {
++        while columns[k].len() > 1 {
++            let a = columns[k].pop().expect("length checked");
++            let b = columns[k].pop().expect("length checked");
++            let (sum, carry) = match columns[k].pop() {
++                Some(c) => {
++                    let sum = derive(g, xor(&xor(&a, &b), &c));
++                    (sum, mul_add(g, a.clone(), &xor(&a, &b), &xor(&a, &c)))
++                }
++                None => (derive(g, xor(&a, &b)), and(g, &a, &b)),
++            };
++            columns[k].push(sum);
++            if columns.len() == k + 1 {
++                columns.push(Vec::new());
++            }
++            columns[k + 1].push(carry);
++        }
++        k += 1;
++    }
++    columns
++        .into_iter()
++        .map(|c| c.into_iter().next().unwrap_or(W::constant(false)))
++        .collect()
++}
++
++/// Bits in consecutive slots, copying them if they are not already.
++fn contiguous(g: &mut Builder, bits: Vec<W>) -> Vec<W> {
++    let start = g.wire_index(&bits[0]).ok();
++    let ready = start.is_some_and(|s| {
++        bits.iter()
++            .enumerate()
++            .all(|(i, b)| g.wire_index(b).ok() == Some(s + i))
++    });
++    if ready {
++        bits
++    } else {
++        bits.into_iter().map(|b| slot(g, b)).collect()
++    }
++}
++
++/// A candidate in a compaction network.
++struct Item {
++    data: Vec<W>,
++    valid: W,
++    /// The number of invalid items before this one.
++    shift: Vec<W>,
++}
++
++/// Move each valid item left by its shift, low shift bit first, and return
++/// the first `out` items. Low-first stages never collide two valid items.
++fn compact(g: &mut Builder, mut items: Vec<Item>, out: usize) -> Vec<Vec<W>> {
++    let stages = items[0].shift.len();
++    for k in 0..stages {
++        let step = 1usize << k;
++        let last = k + 1 == stages;
++        let remaining: usize = (k + 1..stages).map(|j| 1usize << j).sum();
++        let limit = (out + remaining).min(items.len());
++        let mut next = Vec::with_capacity(limit);
++        for x in 0..limit {
++            let here = &items[x];
++            let stay = if last {
++                W::constant(false)
++            } else {
++                and(g, &here.valid, &not(&here.shift[k]))
++            };
++            next.push(match items.get(x + step) {
++                Some(there) => {
++                    let sel = and(g, &there.valid, &there.shift[k]);
++                    let mut mux = |a: &W, b: &W| mul_add(g, a.clone(), &sel, &xor(a, b));
++                    let data = here.data.iter().zip(&there.data).map(|(a, b)| mux(a, b)).collect();
++                    let shift = (0..stages)
++                        .map(|j| {
++                            if j > k {
++                                mux(&here.shift[j], &there.shift[j])
++                            } else {
++                                W::constant(false)
++                            }
++                        })
++                        .collect();
++                    Item { data, valid: xor(&sel, &stay), shift }
++                }
++                None => Item {
++                    data: here.data.clone(),
++                    valid: stay,
++                    shift: here.shift.clone(),
++                },
++            });
++        }
++        items = next;
++    }
++    items.into_iter().take(out).map(|item| item.data).collect()
++}
++
++/// The sixteen minterms of four bits.
++fn decode4(g: &mut Builder, bits: &[W]) -> Vec<W> {
++    let literal = |w: &W, set: bool| if set { w.clone() } else { not(w) };
++    let pair = |g: &mut Builder, a: &W, b: &W| -> [W; 4] {
++        array::from_fn(|v| and(g, &literal(a, v & 1 == 1), &literal(b, v & 2 == 2)))
++    };
++    let low = pair(g, &bits[0], &bits[1]);
++    let high = pair(g, &bits[2], &bits[3]);
++    (0..16).map(|v| and(g, &low[v & 3], &high[v >> 2])).collect()
++}
++
++/// Slots spent per part, in first-use order, and SHAKE permutations.
++#[derive(Debug, Default)]
++pub(crate) struct Meter {
++    pub(crate) parts: Vec<(&'static str, usize)>,
++    pub(crate) permutations: usize,
++}
++
++impl Meter {
++    /// Add `slots` to `label`.
++    fn add(&mut self, label: &'static str, slots: usize) {
++        match self.parts.iter_mut().find(|(name, _)| *name == label) {
++            Some((_, total)) => *total += slots,
++            None => self.parts.push((label, slots)),
++        }
++    }
++}
++
++/// SHAKE, metering its slots and permutations.
++fn shake(g: &mut Builder, meter: &mut Meter, rate: usize, input: &[W], out: usize) -> Vec<W> {
++    let before = g.bit_count();
++    let (output, permutations) = keccak::shake(g, rate, input, out);
++    meter.add("SHAKE permutations (Keccak χ)", g.bit_count() - before);
++    meter.permutations += permutations;
++    output
++}
++
++/// Field cells the binary side binds, as absolute addresses.
++#[derive(Clone, Debug)]
++pub(crate) struct Cells {
++    /// `t1[i][n]` at `i·N + n`.
++    pub(crate) t1: Vec<CellAddress>,
++    /// `c[n] + 1`.
++    pub(crate) c: Vec<CellAddress>,
++    /// Standard variant only: `Â[i][j][n]` at `(i·L + j)·N + n`.
++    pub(crate) ahat: Vec<CellAddress>,
++    /// The rounding split of `w[i][n]` at `i·N + n`.
++    pub(crate) r1: Vec<CellAddress>,
++    pub(crate) u: Vec<CellAddress>,
++    pub(crate) sighash: [CellAddress; 2],
++    pub(crate) bad: CellAddress,
++}
++
++/// What the verifier gadget hands back.
++pub(crate) struct Verified {
++    /// `tr = H(pk)`, which `C` commits to.
++    pub(crate) tr: Vec<W>,
++    pub(crate) bad: W,
++    /// SampleInBall's `c + 1`, two bits per coefficient.
++    pub(crate) c: Vec<Vec<W>>,
++    pub(crate) inputs: usize,
++}
++
++/// FIPS 204 verification of a hidden key's signature on a public sighash.
++/// `rho` is the shared variant's public matrix seed; without it the seed is
++/// part of the hidden key and the matrix is expanded here.
++pub(crate) fn verify(
++    g: &mut Builder,
++    rho: Option<&[u8; 32]>,
++    cells: &Cells,
++    meter: &mut Meter,
++) -> Result<Verified, &'static str> {
++    let before = g.bit_count();
++    let rho_bits = match rho {
++        Some(rho) => (0..256).map(|i| W::constant(native::bit(rho, i))).collect(),
++        None => inputs(g, 256),
++    };
++    let t1: Vec<Vec<W>> = (0..K * N).map(|_| inputs(g, native::T1_BITS)).collect();
++    let ctilde = inputs(g, 8 * CTILDE_BYTES);
++    let h = inputs(g, K * N);
++    let split: Vec<(Vec<W>, Vec<W>)> = (0..K * N).map(|_| (inputs(g, 6), inputs(g, 18))).collect();
++    let sighash = inputs(g, 256);
++    let count = g.bit_count() - before;
++    meter.add("inputs: key, signature, rounding split, sighash", count);
++    for (cell, bits) in cells.t1.iter().zip(&t1) {
++        g.bind(*cell, bits)?;
++    }
++    for (index, (r1, u)) in split.iter().enumerate() {
++        g.bind(cells.r1[index], r1)?;
++        g.bind(cells.u[index], u)?;
++    }
++    g.bind(cells.sighash[0], &sighash[..128])?;
++    g.bind(cells.sighash[1], &sighash[128..])?;
++
++    let mut pk = rho_bits.clone();
++    pk.extend(t1.iter().flatten().cloned());
++    let tr = shake(g, meter, SHAKE256_RATE, &pk, 512);
++    let mut message = tr.clone();
++    message.extend(constant_bits(0, 16));
++    message.extend(sighash);
++    let mu = shake(g, meter, SHAKE256_RATE, &message, 512);
++
++    let mut fails = Vec::new();
++    let (c, fail) = sample_in_ball(g, meter, &ctilde);
++    fails.push(fail);
++    for (cell, bits) in cells.c.iter().zip(&c) {
++        g.bind(*cell, bits)?;
++    }
++    if rho.is_none() {
++        for (index, poly) in expand_a(g, meter, &rho_bits, &mut fails).into_iter().enumerate() {
++            for (n, bits) in poly.into_iter().enumerate() {
++                g.bind(cells.ahat[index * N + n], &bits)?;
++            }
++        }
++    }
++
++    let before = g.bit_count();
++    let mut w1 = Vec::with_capacity(K * N * native::W1_BITS);
++    for ((r1, u), hint) in split.iter().zip(&h) {
++        w1.extend(use_hint(g, r1, u, hint, &mut fails));
++    }
++    meter.add("UseHint and rounding-split range checks", g.bit_count() - before);
++    let before = g.bit_count();
++    let weight = popcount(g, &h);
++    fails.push(ge_const(g, &weight, OMEGA as u64 + 1));
++    meter.add("hint weight ≤ ω", g.bit_count() - before);
++
++    let mut input = mu;
++    input.extend(w1);
++    let recomputed = shake(g, meter, SHAKE256_RATE, &input, 8 * CTILDE_BYTES);
++    let before = g.bit_count();
++    fails.extend(recomputed.iter().zip(&ctilde).map(|(a, b)| xor(a, b)));
++    let bad = or_all(g, fails);
++    let bad = slot(g, bad);
++    g.bind(cells.bad, core::slice::from_ref(&bad))?;
++    meter.add("challenge comparison and bad bit", g.bit_count() - before);
++    Ok(Verified { tr, bad, c, inputs: count })
++}
++
++/// SampleInBall from one SHAKE256 block: returns `c + 1` in two slots per
++/// coefficient, and a bit that is set if the block held too few positions.
++fn sample_in_ball(g: &mut Builder, meter: &mut Meter, ctilde: &[W]) -> (Vec<Vec<W>>, W) {
++    let stream = shake(g, meter, SHAKE256_RATE, ctilde, 8 * SHAKE256_RATE);
++    let before = g.bit_count();
++    let signs = &stream[..8 * native::BALL_SIGN_BYTES];
++    let first = (N - TAU) as u64;
++    let mut i = constant_bits(first, 8);
++    let mut done = W::constant(false);
++    let mut rejected = constant_bits(0, 7);
++    let mut items = Vec::with_capacity(native::BALL_CANDIDATES);
++    for t in 0..native::BALL_CANDIDATES {
++        let at = 8 * (native::BALL_SIGN_BYTES + t);
++        let j = stream[at..at + 8].to_vec();
++        let above = lt(g, &i, &j);
++        let accept = and(g, &not(&above), &not(&done));
++        // `i` runs from 217 to 256, so its carry out marks the 39th acceptance.
++        let (next, carry) = increment(g, &i, &accept);
++        i = next;
++        done = xor(&done, &carry);
++        items.push(Item { data: j, valid: accept.clone(), shift: rejected.clone() });
++        rejected = increment(g, &rejected, &not(&accept)).0;
++    }
++    let fail = not(&done);
++    let positions = compact(g, items, TAU);
++    // Track where each step's sign ends up: a later step that picks a
++    // position moves the sign there to its own index.
++    let mut p: Vec<Vec<W>> = Vec::with_capacity(TAU);
++    for (s, j) in positions.into_iter().enumerate() {
++        let index = first + s as u64;
++        for q in p.iter_mut() {
++            let hit = eq(g, q, &j);
++            for (k, b) in q.iter_mut().enumerate() {
++                let target = W::constant(index >> k & 1 == 1);
++                *b = mul_add(g, b.clone(), &hit, &xor(b, &target));
++            }
++        }
++        p.push(j);
++    }
++    let mut nonzero = vec![W::constant(false); N];
++    let mut positive = vec![W::constant(false); N];
++    for (s, q) in p.iter().enumerate() {
++        let low = decode4(g, &q[..4]);
++        let high = decode4(g, &q[4..]);
++        let plus = not(&signs[s]);
++        let high_plus: Vec<W> = high.iter().map(|h| and(g, h, &plus)).collect();
++        for n in 0..N {
++            let hit = and(g, &high[n >> 4], &low[n & 15]);
++            nonzero[n] = xor(&nonzero[n], &hit);
++            let hit = and(g, &high_plus[n >> 4], &low[n & 15]);
++            positive[n] = xor(&positive[n], &hit);
++        }
++    }
++    // c + 1 is 0, 1 or 2: the low bit says c = 0, the high bit c = 1.
++    let c = (0..N)
++        .map(|n| vec![slot(g, not(&nonzero[n])), slot(g, positive[n].clone())])
++        .collect();
++    meter.add("SampleInBall acceptance, compaction and placement", g.bit_count() - before);
++    (c, fail)
++}
++
++/// ExpandA over the hidden seed: each entry's 23-bit coefficients in
++/// consecutive slots, at `(i·L + j)·N + n`. Pushes a failure bit per entry
++/// for more than 24 rejections in its five blocks.
++fn expand_a(g: &mut Builder, meter: &mut Meter, rho: &[W], fails: &mut Vec<W>) -> Vec<Vec<Vec<W>>> {
++    let mut out = Vec::with_capacity(K * L);
++    let candidates = native::EXPAND_A_BLOCKS * SHAKE128_RATE / 3;
++    let spare = (candidates - N) as u64;
++    for r in 0..K {
++        for s in 0..L {
++            let mut seed = rho.to_vec();
++            seed.extend(constant_bits(s as u64, 8));
++            seed.extend(constant_bits(r as u64, 8));
++            let stream = shake(g, meter, SHAKE128_RATE, &seed, 8 * SHAKE128_RATE * native::EXPAND_A_BLOCKS);
++            let before = g.bit_count();
++            let mut count = constant_bits(0, 5);
++            let mut overflow = W::constant(false);
++            let mut items = Vec::with_capacity(candidates);
++            for t in 0..candidates {
++                let x = stream[24 * t..24 * t + 23].to_vec();
++                let reject = ge_const(g, &x, u64::from(Q));
++                items.push(Item { data: x, valid: not(&reject), shift: count.clone() });
++                let (next, carry) = increment(g, &count, &reject);
++                count = next;
++                overflow = or(g, &overflow, &carry);
++            }
++            let too_many = ge_const(g, &count, spare + 1);
++            fails.push(or(g, &overflow, &too_many));
++            let poly = compact(g, items, N);
++            out.push(poly.into_iter().map(|bits| contiguous(g, bits)).collect());
++            meter.add("ExpandA rejection and compaction", g.bit_count() - before);
++        }
++    }
++    out
++}
++
++/// FIPS 204 UseHint on the split `2γ2·R1 + U − γ2 + 1` of a coefficient:
++/// returns `w1` in six bits and pushes failures for an invalid split.
++fn use_hint(g: &mut Builder, r1: &[W], u: &[W], hint: &W, fails: &mut Vec<W>) -> Vec<W> {
++    let gamma2 = GAMMA2 as u64;
++    // U ≥ γ2 says r0 > 0. R1 = 44 stands for r1 = 0 with r0 ≤ 0.
++    let positive = ge_const(g, u, gamma2);
++    let top = eq_const(g, r1, 44);
++    fails.push(ge_const(g, r1, 45));
++    fails.push(ge_const(g, u, 2 * gamma2));
++    fails.push(and(g, &top, &positive));
++    let up = and(g, hint, &positive);
++    let down = xor(hint, &up);
++    let step: Vec<W> = (0..6).map(|k| if k == 0 { hint.clone() } else { down.clone() }).collect();
++    let s = add(g, r1, &step);
++    // Wrap 44 to 0 and −1 (63) to 43.
++    let wrap_up = eq_const(g, &s, 44);
++    let wrap_down = eq_const(g, &s, 63);
++    (0..6)
++        .map(|k| {
++            let mut w = s[k].clone();
++            if 44 >> k & 1 == 1 {
++                w = xor(&w, &wrap_up);
++            }
++            if (63 ^ 43) >> k & 1 == 1 {
++                w = xor(&w, &wrap_down);
++            }
++            w
++        })
++        .collect()
++}
++
++/// Open `C = PRF^expand_r(domain, ak, nk, rivk_ext, tr)` and walk a depth-32
++/// registry path from it, as the Keystone probe does. Like that probe, the
++/// key and path inputs are unbound. Returns the inputs it allocated.
++pub(crate) fn registry(g: &mut Builder, tr: &[W], meter: &mut Meter) -> Result<usize, &'static str> {
++    *g = core::mem::take(g).with_word_additions(0, 4_000);
++    let before = g.bit_count();
++    let r = inputs(g, 256);
++    let keys = inputs(g, 3 * 256);
++    let mut message = r;
++    message.extend(constant_bits(0xfe, 8));
++    message.extend(keys);
++    message.extend(tr.iter().cloned());
++    let commitment = blake2b(g, b"Zcash_ExpandSeed", &message)?;
++    meter.add("commitment C, BLAKE2b with its inputs", g.bit_count() - before);
++
++    let before = g.bit_count();
++    let bits: Vec<_> = commitment.iter().flatten().cloned().collect();
++    let leaf = array::from_fn(|w| array::from_fn(|b| bits[w * 32 + b].clone()));
++    let mut node = derive_key_block(g, "Zcash Keystone registry leaf v1", &leaf)?;
++    for level in 0..DEPTH {
++        let direction = inputs(g, 1).remove(0);
++        let sibling = inputs(g, 256);
++        let mut block: [[W; 32]; 16] = array::from_fn(|_| array::from_fn(|_| W::default()));
++        for w in 0..8 {
++            for b in 0..32 {
++                let mine = &node[w][b];
++                let theirs = &sibling[w * 32 + b];
++                let swap = and(g, &xor(mine, theirs), &direction);
++                block[w][b] = xor(mine, &swap);
++                block[w + 8][b] = xor(theirs, &swap);
++            }
++        }
++        node = derive_key_block(g, &node_context(level), &block)?;
++    }
++    meter.add("registry leaf and depth-32 path with inputs", g.bit_count() - before);
++    Ok(4 * 256 + DEPTH * 257)
++}
++
++/// Slots for one forward NTT butterfly done in the binary circuit instead of
++/// the field chip: witnessed `k` and `t` with `ζ·b = q·k + t` checked by
++/// shift-and-add, `t < q`, then `a + t` and `a − t` each fixed up by `q`.
++pub(crate) fn binary_butterfly(zeta: u64) -> usize {
++    const WIDE: usize = 46;
++    let mut g = Builder::new().with_constant_folding();
++    let [a, b, k, t]: [Vec<W>; 4] = array::from_fn(|_| inputs(&mut g, 23));
++    let start = g.bit_count();
++    let place = |x: &[W], shift: usize, width: usize| -> Vec<W> {
++        (0..width)
++            .map(|i| i.checked_sub(shift).and_then(|j| x.get(j)).cloned().unwrap_or(W::constant(false)))
++            .collect()
++    };
++    let times = |g: &mut Builder, x: &[W], c: u64| -> Vec<W> {
++        (0..23)
++            .filter(|s| c >> s & 1 == 1)
++            .fold(constant_bits(0, WIDE), |acc, s| add(g, &acc, &place(x, s, WIDE)))
++    };
++    let left = times(&mut g, &b, zeta);
++    let qk = times(&mut g, &k, u64::from(Q));
++    let right = add(&mut g, &qk, &place(&t, 0, WIDE));
++    let mut fails: Vec<W> = left.iter().zip(&right).map(|(l, r)| xor(l, r)).collect();
++    fails.push(ge_const(&mut g, &t, u64::from(Q)));
++    let _ = or_all(&mut g, fails);
++    let (a24, t24) = (place(&a, 0, 24), place(&t, 0, 24));
++    let sum = add(&mut g, &a24, &t24);
++    let over = ge_const(&mut g, &sum, u64::from(Q));
++    let less = add(&mut g, &sum, &constant_bits((1 << 24) - u64::from(Q), 24));
++    for (s, l) in sum.iter().zip(&less) {
++        mul_add(&mut g, s.clone(), &over, &xor(s, l));
++    }
++    let neg_t: Vec<W> = t24.iter().map(not).collect();
++    let partial = add(&mut g, &a24, &neg_t);
++    let diff = add(&mut g, &partial, &constant_bits(1, 24));
++    let borrow = lt(&mut g, &a24, &t24);
++    let more = add(&mut g, &diff, &constant_bits(u64::from(Q), 24));
++    for (d, m) in diff.iter().zip(&more) {
++        mul_add(&mut g, d.clone(), &borrow, &xor(d, m));
++    }
++    g.bit_count() - start
++}
++
++/// The verifier gadget's input bits, in allocation order.
++pub(crate) fn input_bits(
++    shared: bool,
++    pk: &[u8],
++    sig: &Signature,
++    split: &[(u32, u32)],
++    sighash: &[u8; 32],
++) -> Vec<bool> {
++    let mut bits = Vec::new();
++    let start = if shared { 256 } else { 0 };
++    bits.extend((start..256 + K * N * native::T1_BITS).map(|i| native::bit(pk, i)));
++    bits.extend((0..8 * CTILDE_BYTES).map(|i| native::bit(&sig.ctilde, i)));
++    bits.extend(sig.h.iter().flatten().copied());
++    for &(r1, u) in split {
++        bits.extend((0..6).map(|b| r1 >> b & 1 == 1));
++        bits.extend((0..18).map(|b| u >> b & 1 == 1));
++    }
++    bits.extend((0..256).map(|i| native::bit(sighash, i)));
++    bits
++}
++
++#[cfg(test)]
++pub(super) mod tests {
++    use super::*;
++    use ml_dsa::{ExpandedSigningKey, MlDsa44};
++
++    /// A deterministic ML-DSA-44 key and its signature on `msg`, from the
++    /// maintained `ml-dsa` crate: `(pk, sig)`.
++    pub(crate) fn sign(seed: u8, msg: &[u8]) -> (Vec<u8>, Vec<u8>) {
++        let key = ExpandedSigningKey::<MlDsa44>::from_seed(&[seed; 32].into());
++        let sig = key.sign_deterministic(msg, &[]).expect("empty context");
++        (key.verifying_key().encode().to_vec(), sig.encode().to_vec())
++    }
++
++    /// Whether `ml-dsa` accepts the signature.
++    pub(crate) fn crate_verifies(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
++        let key = ml_dsa::VerifyingKey::<MlDsa44>::decode(pk.try_into().unwrap());
++        ml_dsa::Signature::<MlDsa44>::try_from(sig)
++            .is_ok_and(|sig| key.verify_with_context(msg, &[], &sig))
++    }
++
++    /// Distinct dummy cells for a builder-only test.
++    fn dummy_cells() -> Cells {
++        let mut next = 0;
++        let mut take = |n: usize| -> Vec<CellAddress> {
++            let cells = (next..next + n).map(|row| (0, row)).collect();
++            next += n;
++            cells
++        };
++        Cells {
++            t1: take(K * N),
++            c: take(N),
++            ahat: take(K * L * N),
++            r1: take(K * N),
++            u: take(K * N),
++            sighash: [(1, 0), (1, 1)],
++            bad: (1, 2),
++        }
++    }
++
++    /// Evaluate the verifier gadget on a signature and return its `bad` bit,
++    /// after checking its challenge against the native SampleInBall.
++    fn bad_bit(shared: bool, pk: &[u8], msg: &[u8; 32], sig: &[u8]) -> bool {
++        let key = native::decode_pk(pk).unwrap();
++        let s = native::decode_sig(sig).unwrap();
++        let c = native::sample_in_ball(&s.ctilde);
++        let w = native::w_approx(&native::expand_a(&key.rho), &key.t1, &s.z, &c);
++        let split: Vec<_> = w.iter().flatten().map(|&r| super::super::chip::rounding(r)).collect();
++        let mut g = Builder::new().with_constant_folding();
++        let mut meter = Meter::default();
++        let out = verify(&mut g, shared.then_some(&key.rho), &dummy_cells(), &mut meter).unwrap();
++        let c_slots: Vec<Vec<usize>> = out.c.iter().map(|v| v.iter().map(|b| g.wire_index(b).unwrap()).collect()).collect();
++        let bad = g.wire_index(&out.bad).unwrap();
++        let circuit = g.build();
++        let bits = circuit.evaluate(&input_bits(shared, pk, &s, &split, msg)).unwrap();
++        if native::ball_fits_one_block(&s.ctilde) {
++            for (n, slots) in c_slots.iter().enumerate() {
++                let v = u32::from(bits[slots[0]]) + 2 * u32::from(bits[slots[1]]);
++                assert_eq!(v as i32 - 1, i32::from(c[n]), "challenge coefficient {n}");
++            }
++        }
++        bits[bad]
++    }
++
++    #[test]
++    fn native_verifier_matches_ml_dsa() {
++        let msg = [0x5a; 32];
++        for seed in 0..3 {
++            let (pk, sig) = sign(seed, &msg);
++            assert!(crate_verifies(&pk, &msg, &sig));
++            assert!(native::verify(&pk, &msg, &sig));
++            for at in [0, 100, 2000, 2400] {
++                let mut forged = sig.clone();
++                forged[at] ^= 1;
++                assert_eq!(native::verify(&pk, &msg, &forged), crate_verifies(&pk, &msg, &forged), "byte {at}");
++                assert!(!native::verify(&pk, &msg, &forged));
++            }
++            let mut other = msg;
++            other[0] ^= 1;
++            assert!(!native::verify(&pk, &other, &sig));
++            assert!(!crate_verifies(&pk, &other, &sig));
++        }
++    }
++
++    #[test]
++    fn binary_verifier_accepts_valid_and_rejects_forgeries() {
++        let msg = [0x5a; 32];
++        let (pk, sig) = sign(7, &msg);
++        for shared in [true, false] {
++            assert!(!bad_bit(shared, &pk, &msg, &sig), "shared {shared}");
++            let mut forged = sig.clone();
++            forged[0] ^= 1;
++            assert!(bad_bit(shared, &pk, &msg, &forged));
++            let mut other = msg;
++            other[31] ^= 1;
++            assert!(bad_bit(shared, &pk, &other, &sig));
++        }
++    }
++}
+diff --git a/src/circuit/recovery/proof/mldsa_probe/keccak.rs b/src/circuit/recovery/proof/mldsa_probe/keccak.rs
+new file mode 100644
+index 00000000..299fd963
+--- /dev/null
++++ b/src/circuit/recovery/proof/mldsa_probe/keccak.rs
+@@ -0,0 +1,102 @@
++//! Keccak-f[1600] and SHAKE over binary wires. Only χ allocates slots, one per
++//! state bit and round, less what constant folding and a pruned last round save.
++
++use alloc::vec::Vec;
++use core::array;
++
++use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder as Builder, BinaryWire as W};
++
++use super::{
++    gadget::{mul_add, not, xor},
++    native::{rho_offsets, round_constants},
++};
++
++type Lane = [W; 64];
++
++/// Permute `a`. With `keep`, the last round computes only the kept lanes and
++/// leaves the others unusable.
++pub(super) fn permute(g: &mut Builder, a: &mut [Lane; 25], keep: Option<&[bool; 25]>) {
++    let rot = rho_offsets();
++    for (round, rc) in round_constants().into_iter().enumerate() {
++        let c: [Lane; 5] = array::from_fn(|x| {
++            array::from_fn(|z| {
++                let sum = (1..5).fold(a[x][z].clone(), |s, y| xor(&s, &a[x + 5 * y][z]));
++                g.derive(sum).expect("Keccak wires share one builder")
++            })
++        });
++        for x in 0..5 {
++            for z in 0..64 {
++                let d = xor(&c[(x + 4) % 5][z], &c[(x + 1) % 5][(z + 63) % 64]);
++                for y in 0..5 {
++                    a[x + 5 * y][z] = xor(&a[x + 5 * y][z], &d);
++                }
++            }
++        }
++        let mut b: [Lane; 25] = array::from_fn(|_| array::from_fn(|_| W::default()));
++        for x in 0..5 {
++            for y in 0..5 {
++                let r = rot[x + 5 * y] as usize;
++                b[y + 5 * ((2 * x + 3 * y) % 5)] =
++                    array::from_fn(|z| a[x + 5 * y][(z + 64 - r) % 64].clone());
++            }
++        }
++        let last = round == 23;
++        for y in 0..5 {
++            for x in 0..5 {
++                let lane = x + 5 * y;
++                if last && keep.is_some_and(|k| !k[lane]) {
++                    continue;
++                }
++                let (one, two) = ((x + 1) % 5 + 5 * y, (x + 2) % 5 + 5 * y);
++                for z in 0..64 {
++                    // χ: a ⊕ (¬b ∧ c) = a ⊕ c ⊕ b·c, with ι folded into the linear part.
++                    let mut linear = xor(&b[lane][z], &b[two][z]);
++                    if lane == 0 && rc >> z & 1 == 1 {
++                        linear = not(&linear);
++                    }
++                    a[lane][z] = mul_add(g, linear, &b[one][z], &b[two][z]);
++                }
++            }
++        }
++    }
++}
++
++/// Lanes holding the first `bits` output bits.
++fn keep(bits: usize) -> [bool; 25] {
++    array::from_fn(|lane| lane * 64 < bits)
++}
++
++/// SHAKE at `rate` bytes per block over byte-aligned `input` bits, squeezing
++/// `out` bits. Returns the output and the number of permutations.
++pub(super) fn shake(g: &mut Builder, rate: usize, input: &[W], out: usize) -> (Vec<W>, usize) {
++    assert_eq!(input.len() % 8, 0, "SHAKE input is whole bytes");
++    let rate_bits = rate * 8;
++    let mut msg = input.to_vec();
++    msg.extend((0..8).map(|b| W::constant(0x1f >> b & 1 == 1)));
++    msg.resize(msg.len().div_ceil(rate_bits) * rate_bits, W::constant(false));
++    let last = msg.len() - 1;
++    msg[last] = not(&msg[last]);
++    let squeezes = out.div_ceil(rate_bits);
++    let blocks = msg.len() / rate_bits;
++    let mut state: [Lane; 25] = array::from_fn(|_| array::from_fn(|_| W::constant(false)));
++    let mut permutations = 0;
++    for (index, block) in msg.chunks(rate_bits).enumerate() {
++        for (i, bit) in block.iter().enumerate() {
++            state[i / 64][i % 64] = xor(&state[i / 64][i % 64], bit);
++        }
++        let pruned = (index + 1 == blocks && squeezes == 1).then(|| keep(out));
++        permute(g, &mut state, pruned.as_ref());
++        permutations += 1;
++    }
++    let mut output = Vec::with_capacity(out);
++    for s in 0..squeezes {
++        let take = (out - output.len()).min(rate_bits);
++        output.extend((0..take).map(|i| state[i / 64][i % 64].clone()));
++        if s + 1 < squeezes {
++            let pruned = (s + 2 == squeezes).then(|| keep(out - output.len()));
++            permute(g, &mut state, pruned.as_ref());
++            permutations += 1;
++        }
++    }
++    (output, permutations)
++}
+diff --git a/src/circuit/recovery/proof/mldsa_probe/native.rs b/src/circuit/recovery/proof/mldsa_probe/native.rs
+new file mode 100644
+index 00000000..9a167baf
+--- /dev/null
++++ b/src/circuit/recovery/proof/mldsa_probe/native.rs
+@@ -0,0 +1,431 @@
++//! FIPS 204 ML-DSA-44 verification in plain Rust. The probe takes its circuit
++//! witnesses from these routines, and tests check them against `ml-dsa`.
++
++use alloc::{vec, vec::Vec};
++use core::array;
++
++/// The ML-DSA modulus.
++pub(crate) const Q: u32 = 8_380_417;
++/// Coefficients per polynomial.
++pub(crate) const N: usize = 256;
++/// Rows of the ML-DSA-44 matrix.
++pub(crate) const K: usize = 4;
++/// Columns of the ML-DSA-44 matrix.
++pub(crate) const L: usize = 4;
++/// Dropped bits of `t`.
++pub(crate) const D: u32 = 13;
++/// Nonzero coefficients of the challenge.
++pub(crate) const TAU: usize = 39;
++pub(crate) const GAMMA1: i64 = 1 << 17;
++pub(crate) const GAMMA2: i64 = (Q as i64 - 1) / 88;
++pub(crate) const BETA: i64 = 78;
++/// Most hint bits a valid signature sets.
++pub(crate) const OMEGA: usize = 80;
++pub(crate) const PK_BYTES: usize = 1312;
++pub(crate) const SIG_BYTES: usize = 2420;
++pub(crate) const CTILDE_BYTES: usize = 32;
++pub(crate) const SHAKE128_RATE: usize = 168;
++pub(crate) const SHAKE256_RATE: usize = 136;
++/// SHAKE128 blocks the circuit squeezes per matrix entry: 280 candidates
++/// allow 24 rejections, which a key exceeds with negligible probability.
++pub(crate) const EXPAND_A_BLOCKS: usize = 5;
++/// Sign bytes at the start of the SampleInBall stream.
++pub(crate) const BALL_SIGN_BYTES: usize = 8;
++/// Position bytes left in the first SHAKE256 block, all the circuit reads.
++pub(crate) const BALL_CANDIDATES: usize = SHAKE256_RATE - BALL_SIGN_BYTES;
++/// `256^-1 mod q`, the final scale of the inverse NTT.
++pub(crate) const F_INV: u64 = 8_347_681;
++/// `w1` coefficients lie in `[0, M)` and encode in six bits.
++pub(crate) const M: u32 = 44;
++pub(crate) const W1_BITS: usize = 6;
++/// Bits of each packed `t1` coefficient.
++pub(crate) const T1_BITS: usize = 10;
++/// Bits of each packed `z` coefficient.
++pub(crate) const Z_BITS: usize = 18;
++
++const ROUND_CONSTANTS: [u64; 24] = [
++    0x0000_0000_0000_0001,
++    0x0000_0000_0000_8082,
++    0x8000_0000_0000_808a,
++    0x8000_0000_8000_8000,
++    0x0000_0000_0000_808b,
++    0x0000_0000_8000_0001,
++    0x8000_0000_8000_8081,
++    0x8000_0000_0000_8009,
++    0x0000_0000_0000_008a,
++    0x0000_0000_0000_0088,
++    0x0000_0000_8000_8009,
++    0x0000_0000_8000_000a,
++    0x0000_0000_8000_808b,
++    0x8000_0000_0000_008b,
++    0x8000_0000_0000_8089,
++    0x8000_0000_0000_8003,
++    0x8000_0000_0000_8002,
++    0x8000_0000_0000_0080,
++    0x0000_0000_0000_800a,
++    0x8000_0000_8000_000a,
++    0x8000_0000_8000_8081,
++    0x8000_0000_0000_8080,
++    0x0000_0000_8000_0001,
++    0x8000_0000_8000_8008,
++];
++
++/// Keccak-f's round constants, for the binary permutation.
++pub(crate) fn round_constants() -> [u64; 24] {
++    ROUND_CONSTANTS
++}
++
++/// The ρ-step rotation of lane `x + 5y`.
++pub(crate) fn rho_offsets() -> [u32; 25] {
++    let mut offsets = [0; 25];
++    let (mut x, mut y) = (1, 0);
++    for t in 0..24 {
++        offsets[x + 5 * y] = ((t + 1) * (t + 2) / 2 % 64) as u32;
++        (x, y) = (y, (2 * x + 3 * y) % 5);
++    }
++    offsets
++}
++
++/// Keccak-f[1600] on little-endian lanes indexed `x + 5y`.
++pub(crate) fn keccak_f(a: &mut [u64; 25]) {
++    let rot = rho_offsets();
++    for rc in ROUND_CONSTANTS {
++        let c: [u64; 5] = array::from_fn(|x| a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20]);
++        for x in 0..5 {
++            let d = c[(x + 4) % 5] ^ c[(x + 1) % 5].rotate_left(1);
++            for y in 0..5 {
++                a[x + 5 * y] ^= d;
++            }
++        }
++        let mut b = [0u64; 25];
++        for x in 0..5 {
++            for y in 0..5 {
++                b[y + 5 * ((2 * x + 3 * y) % 5)] = a[x + 5 * y].rotate_left(rot[x + 5 * y]);
++            }
++        }
++        for y in 0..5 {
++            for x in 0..5 {
++                a[x + 5 * y] =
++                    b[x + 5 * y] ^ (!b[(x + 1) % 5 + 5 * y] & b[(x + 2) % 5 + 5 * y]);
++            }
++        }
++        a[0] ^= rc;
++    }
++}
++
++/// SHAKE at `rate` bytes per block: 168 is SHAKE128 and 136 is SHAKE256.
++pub(crate) fn shake(rate: usize, input: &[u8], out: usize) -> Vec<u8> {
++    let mut padded = input.to_vec();
++    padded.push(0x1f);
++    padded.resize(padded.len().div_ceil(rate) * rate, 0);
++    *padded.last_mut().expect("padding adds a byte") |= 0x80;
++    let mut state = [0u64; 25];
++    for block in padded.chunks(rate) {
++        for (lane, bytes) in state.iter_mut().zip(block.chunks(8)) {
++            *lane ^= u64::from_le_bytes(bytes.try_into().expect("rates are whole lanes"));
++        }
++        keccak_f(&mut state);
++    }
++    let mut output = Vec::with_capacity(out + rate);
++    loop {
++        for lane in &state[..rate / 8] {
++            output.extend(lane.to_le_bytes());
++        }
++        if output.len() >= out {
++            output.truncate(out);
++            return output;
++        }
++        keccak_f(&mut state);
++    }
++}
++
++/// `b^e mod q`.
++fn pow_mod(mut b: u64, mut e: u64) -> u32 {
++    let mut r = 1u64;
++    while e > 0 {
++        if e & 1 == 1 {
++            r = r * b % u64::from(Q);
++        }
++        b = b * b % u64::from(Q);
++        e >>= 1;
++    }
++    r as u32
++}
++
++/// FIPS 204's NTT twiddles, `zetas[m] = 1753^brv8(m) mod q`.
++pub(crate) fn zetas() -> [u32; N] {
++    array::from_fn(|m| pow_mod(1753, u64::from((m as u8).reverse_bits())))
++}
++
++/// FIPS 204 Algorithm 41.
++pub(crate) fn ntt(w: &mut [u32; N]) {
++    let z = zetas();
++    let (mut m, mut len) = (0, N / 2);
++    while len >= 1 {
++        for start in (0..N).step_by(2 * len) {
++            m += 1;
++            for j in start..start + len {
++                let t = (u64::from(z[m]) * u64::from(w[j + len]) % u64::from(Q)) as u32;
++                w[j + len] = (w[j] + Q - t) % Q;
++                w[j] = (w[j] + t) % Q;
++            }
++        }
++        len /= 2;
++    }
++}
++
++/// FIPS 204 Algorithm 42.
++pub(crate) fn intt(w: &mut [u32; N]) {
++    let z = zetas();
++    let (mut m, mut len) = (N, 1);
++    while len < N {
++        for start in (0..N).step_by(2 * len) {
++            m -= 1;
++            let zeta = u64::from(Q - z[m]);
++            for j in start..start + len {
++                let t = w[j];
++                w[j] = (t + w[j + len]) % Q;
++                let d = (t + Q - w[j + len]) % Q;
++                w[j + len] = (zeta * u64::from(d) % u64::from(Q)) as u32;
++            }
++        }
++        len *= 2;
++    }
++    for x in w.iter_mut() {
++        *x = (F_INV * u64::from(*x) % u64::from(Q)) as u32;
++    }
++}
++
++/// FIPS 204 Algorithm 36: `r ≡ r1·2γ2 + r0` with `r0` in `(-γ2, γ2]`.
++pub(crate) fn decompose(r: u32) -> (u32, i64) {
++    let plus = i64::from(r % Q);
++    let mut r0 = plus.rem_euclid(2 * GAMMA2);
++    if r0 > GAMMA2 {
++        r0 -= 2 * GAMMA2;
++    }
++    if plus - r0 == i64::from(Q) - 1 {
++        (0, r0 - 1)
++    } else {
++        (((plus - r0) / (2 * GAMMA2)) as u32, r0)
++    }
++}
++
++/// FIPS 204 Algorithm 40.
++pub(crate) fn use_hint(h: bool, r: u32) -> u32 {
++    let (r1, r0) = decompose(r);
++    match (h, r0 > 0) {
++        (true, true) => (r1 + 1) % M,
++        (true, false) => (r1 + M - 1) % M,
++        (false, _) => r1,
++    }
++}
++
++/// Bit `i` of a little-endian byte string.
++pub(crate) fn bit(bytes: &[u8], i: usize) -> bool {
++    bytes[i / 8] >> (i % 8) & 1 != 0
++}
++
++/// The `width`-bit little-endian integer starting at bit `start`.
++fn read(bytes: &[u8], start: usize, width: usize) -> u32 {
++    (0..width).map(|b| u32::from(bit(bytes, start + b)) << b).sum()
++}
++
++/// A decoded ML-DSA-44 public key.
++#[derive(Clone, Debug)]
++pub(crate) struct PublicKey {
++    pub(crate) rho: [u8; 32],
++    pub(crate) t1: [[u32; N]; K],
++}
++
++/// FIPS 204 pkDecode.
++pub(crate) fn decode_pk(pk: &[u8]) -> Option<PublicKey> {
++    if pk.len() != PK_BYTES {
++        return None;
++    }
++    let packed = &pk[32..];
++    Some(PublicKey {
++        rho: pk[..32].try_into().ok()?,
++        t1: array::from_fn(|i| array::from_fn(|n| read(packed, (i * N + n) * T1_BITS, T1_BITS))),
++    })
++}
++
++/// A decoded signature. `h_valid` is false when the hint encoding is malformed.
++#[derive(Clone, Debug)]
++pub(crate) struct Signature {
++    pub(crate) ctilde: [u8; CTILDE_BYTES],
++    pub(crate) z: [[i64; N]; L],
++    pub(crate) h: [[bool; N]; K],
++    pub(crate) h_valid: bool,
++}
++
++/// FIPS 204 sigDecode, keeping a best-effort hint when its encoding is invalid.
++pub(crate) fn decode_sig(sig: &[u8]) -> Option<Signature> {
++    if sig.len() != SIG_BYTES {
++        return None;
++    }
++    let packed = &sig[CTILDE_BYTES..CTILDE_BYTES + L * N * Z_BITS / 8];
++    let y = &sig[CTILDE_BYTES + L * N * Z_BITS / 8..];
++    let mut h = [[false; N]; K];
++    let (mut index, mut valid) = (0usize, true);
++    for (i, row) in h.iter_mut().enumerate() {
++        let end = usize::from(y[OMEGA + i]);
++        if end < index || end > OMEGA {
++            valid = false;
++            break;
++        }
++        let first = index;
++        while index < end {
++            if index > first && y[index - 1] >= y[index] {
++                valid = false;
++            }
++            row[usize::from(y[index])] = true;
++            index += 1;
++        }
++    }
++    if y[index.min(OMEGA)..OMEGA].iter().any(|&b| b != 0) {
++        valid = false;
++    }
++    Some(Signature {
++        ctilde: sig[..CTILDE_BYTES].try_into().ok()?,
++        z: array::from_fn(|j| {
++            array::from_fn(|n| GAMMA1 - i64::from(read(packed, (j * N + n) * Z_BITS, Z_BITS)))
++        }),
++        h,
++        h_valid: valid,
++    })
++}
++
++/// The 23-bit RejNTTPoly candidates of entry `(r, s)` in the first
++/// `EXPAND_A_BLOCKS` SHAKE128 blocks, before the `< q` check.
++pub(crate) fn expand_a_candidates(rho: &[u8; 32], r: usize, s: usize) -> Vec<u32> {
++    expand_a_stream(rho, r, s, EXPAND_A_BLOCKS)
++}
++
++/// Candidates of entry `(r, s)` from `blocks` SHAKE128 blocks.
++fn expand_a_stream(rho: &[u8; 32], r: usize, s: usize, blocks: usize) -> Vec<u32> {
++    let mut seed = rho.to_vec();
++    seed.extend([s as u8, r as u8]);
++    shake(SHAKE128_RATE, &seed, SHAKE128_RATE * blocks)
++        .chunks(3)
++        .map(|b| u32::from(b[0]) | u32::from(b[1]) << 8 | u32::from(b[2] & 0x7f) << 16)
++        .collect()
++}
++
++/// FIPS 204 ExpandA, indexed `[row][column]`, over the whole stream.
++pub(crate) fn expand_a(rho: &[u8; 32]) -> [[[u32; N]; L]; K] {
++    array::from_fn(|r| {
++        array::from_fn(|s| {
++            let mut blocks = EXPAND_A_BLOCKS;
++            loop {
++                let accepted: Vec<u32> = expand_a_stream(rho, r, s, blocks)
++                    .into_iter()
++                    .filter(|&x| x < Q)
++                    .take(N)
++                    .collect();
++                if let Ok(poly) = accepted.try_into() {
++                    return poly;
++                }
++                blocks += 1;
++            }
++        })
++    })
++}
++
++/// SampleInBall from a squeezed stream, or `None` if the stream runs out.
++fn ball_from(stream: &[u8]) -> Option<[i8; N]> {
++    let signs = u64::from_le_bytes(stream[..BALL_SIGN_BYTES].try_into().ok()?);
++    let mut c = [0i8; N];
++    let mut pos = BALL_SIGN_BYTES;
++    for i in N - TAU..N {
++        let j = loop {
++            let j = usize::from(*stream.get(pos)?);
++            pos += 1;
++            if j <= i {
++                break j;
++            }
++        };
++        c[i] = c[j];
++        c[j] = if signs >> (i + TAU - N) & 1 == 1 { -1 } else { 1 };
++    }
++    Some(c)
++}
++
++/// FIPS 204 Algorithm 29, SampleInBall.
++pub(crate) fn sample_in_ball(ctilde: &[u8]) -> [i8; N] {
++    let mut blocks = 1;
++    loop {
++        if let Some(c) = ball_from(&shake(SHAKE256_RATE, ctilde, SHAKE256_RATE * blocks)) {
++            return c;
++        }
++        blocks += 1;
++    }
++}
++
++/// Whether SampleInBall needs only the first block, as the circuit assumes.
++pub(crate) fn ball_fits_one_block(ctilde: &[u8]) -> bool {
++    ball_from(&shake(SHAKE256_RATE, ctilde, SHAKE256_RATE)).is_some()
++}
++
++/// `NTT^-1(Â ∘ NTT(z) − NTT(c) ∘ NTT(t1·2^d))`, the signer's `w` before rounding.
++pub(crate) fn w_approx(a: &[[[u32; N]; L]; K], t1: &[[u32; N]; K], z: &[[i64; N]; L], c: &[i8; N]) -> [[u32; N]; K] {
++    let reduce = |x: i64| x.rem_euclid(i64::from(Q)) as u32;
++    let zh: [[u32; N]; L] = array::from_fn(|j| {
++        let mut p = z[j].map(reduce);
++        ntt(&mut p);
++        p
++    });
++    let mut ch = c.map(|x| reduce(i64::from(x)));
++    ntt(&mut ch);
++    array::from_fn(|i| {
++        let mut th = t1[i].map(|x| reduce(i64::from(x) << D));
++        ntt(&mut th);
++        let mut w: [u32; N] = array::from_fn(|n| {
++            let sum: u64 = (0..L)
++                .map(|j| u64::from(a[i][j][n]) * u64::from(zh[j][n]) % u64::from(Q))
++                .sum::<u64>()
++                + u64::from(Q) * u64::from(Q)
++                - u64::from(ch[n]) * u64::from(th[n]);
++            (sum % u64::from(Q)) as u32
++        });
++        intt(&mut w);
++        w
++    })
++}
++
++/// FIPS 204 w1Encode: six bits per coefficient, least significant first.
++pub(crate) fn w1_encode(w1: &[[u32; N]; K]) -> Vec<u8> {
++    let mut out = vec![0u8; K * N * W1_BITS / 8];
++    for (index, &x) in w1.iter().flatten().enumerate() {
++        for b in 0..W1_BITS {
++            let at = index * W1_BITS + b;
++            out[at / 8] |= ((x >> b & 1) as u8) << (at % 8);
++        }
++    }
++    out
++}
++
++/// `μ = H(tr ‖ M′)` for pure ML-DSA with an empty context.
++pub(crate) fn mu(pk: &[u8], msg: &[u8]) -> Vec<u8> {
++    let tr = shake(SHAKE256_RATE, pk, 64);
++    let mut input = tr;
++    input.extend([0, 0]);
++    input.extend(msg);
++    shake(SHAKE256_RATE, &input, 64)
++}
++
++/// FIPS 204 ML-DSA.Verify with an empty context.
++pub(crate) fn verify(pk: &[u8], msg: &[u8], sig: &[u8]) -> bool {
++    let (Some(key), Some(s)) = (decode_pk(pk), decode_sig(sig)) else {
++        return false;
++    };
++    if !s.h_valid || s.h.iter().flatten().filter(|&&b| b).count() > OMEGA {
++        return false;
++    }
++    let c = sample_in_ball(&s.ctilde);
++    let w = w_approx(&expand_a(&key.rho), &key.t1, &s.z, &c);
++    let w1: [[u32; N]; K] = array::from_fn(|i| array::from_fn(|n| use_hint(s.h[i][n], w[i][n])));
++    let mut input = mu(pk, msg);
++    input.extend(w1_encode(&w1));
++    let norm_ok = s.z.iter().flatten().all(|z| z.abs() < GAMMA1 - BETA);
++    norm_ok && shake(SHAKE256_RATE, &input, CTILDE_BYTES) == s.ctilde
++}
+diff --git a/src/circuit/recovery/testing.rs b/src/circuit/recovery/testing.rs
+index 2a49b4d6..e35dfe2c 100644
+--- a/src/circuit/recovery/testing.rs
++++ b/src/circuit/recovery/testing.rs
+@@ -31,7 +31,7 @@ pub(super) const FIXTURE_OUTPUTS: [u64; NOTES] = [7, 6];
+ /// The difference between the sums of the input and output values.
+ pub(super) const FIXTURE_BALANCE: i64 = 1;
+ /// A fixed digest: the proof binds it through the transcript.
+-const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
++pub(super) const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
+ 
+ /// The join-split of the pinned proof, with an input under each address scope.
+ pub(super) fn join_split_fixture() -> (IronwoodJoinSplit, Instance) {

@@ -49,11 +49,14 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// Print the live heap once a fixture is built, then the peak heap that one proof
-/// adds above it, for a warm-up proof and one measured proof.
-fn report(label: &str, build: impl FnOnce() -> (Box<dyn Fn() -> usize>, usize)) {
+/// Print the peak heap while compiling the key, the live heap the compiled key
+/// keeps, and the peak heap that one proof adds above it (a warm-up proof, then
+/// one measured proof).
+fn report(label: &str, build: impl FnOnce() -> Box<dyn Fn() -> usize>) {
     let before = LIVE.load(Relaxed);
-    let (prove, _) = build();
+    PEAK.store(before, Relaxed);
+    let prove = build();
+    let compile = PEAK.load(Relaxed) - before;
     let key = LIVE.load(Relaxed) - before;
     for run in 0..2 {
         let base = LIVE.load(Relaxed);
@@ -61,7 +64,7 @@ fn report(label: &str, build: impl FnOnce() -> (Box<dyn Fn() -> usize>, usize)) 
         let bytes = prove();
         let transient = PEAK.load(Relaxed) - base;
         println!(
-            "{label} run={run} key_live_bytes={key} proof_transient_peak_bytes={transient} proof_bytes={bytes}"
+            "{label} run={run} compile_peak_bytes={compile} key_live_bytes={key} proof_transient_peak_bytes={transient} proof_bytes={bytes}"
         );
     }
 }
@@ -70,16 +73,10 @@ fn main() {
     std::env::set_var("RAYON_NUM_THREADS", "1");
     report("binding", || {
         let fixture = KeyBindingBenchmarkFixture::build();
-        (
-            Box::new(move || fixture.prove().unwrap().to_bytes().len()),
-            0,
-        )
+        Box::new(move || fixture.prove().unwrap().to_bytes().len())
     });
     report("recovery", || {
         let fixture = RecoveryBenchmarkFixture::build();
-        (
-            Box::new(move || fixture.prove().unwrap().to_bytes().len()),
-            0,
-        )
+        Box::new(move || fixture.prove().unwrap().to_bytes().len())
     });
 }

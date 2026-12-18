@@ -1,0 +1,15 @@
+{
+  "label": "joinsplit",
+  "samples": 10,
+  "median_prove_ms": 316.1875,
+  "median_verify_ms": 73.2615,
+  "median_proof_bytes": 62990.0,
+  "max_proof_bytes": 63374,
+  "layout": "fp64 Recovery layout packed_words=32768 arithmetic_columns=44/64",
+  "witness_bits": {
+    "arithmetic_bits": 2883399,
+    "arithmetic_padding": 185,
+    "word_addition_bits": 482022,
+    "binary_only_bits": 819374
+  }
+}

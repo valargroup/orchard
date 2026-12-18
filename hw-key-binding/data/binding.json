@@ -1,0 +1,15 @@
+{
+  "label": "binding",
+  "samples": 10,
+  "median_prove_ms": 79.7645,
+  "median_verify_ms": 13.716999999999999,
+  "median_proof_bytes": 52014.0,
+  "max_proof_bytes": 52286,
+  "layout": "fp64 Binding layout packed_words=8192 arithmetic_columns=4/16 binary_inputs=2080",
+  "witness_bits": {
+    "arithmetic_bits": 257382,
+    "arithmetic_padding": 4762,
+    "word_addition_bits": 68330,
+    "binary_only_bits": 94995
+  }
+}

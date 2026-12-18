@@ -1,0 +1,317 @@
+    Updating git repository `https://github.com/zcash/halo2.git`
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded addr2line v0.21.0
+  Downloaded adler v1.0.2
+  Downloaded atty v0.2.14
+  Downloaded autocfg v1.1.0
+  Downloaded ciborium-ll v0.2.1
+  Downloaded fastrand v2.0.0
+  Downloaded itoa v1.0.9
+  Downloaded num_cpus v1.16.0
+  Downloaded getset v0.1.3
+  Downloaded lazy_static v1.4.0
+  Downloaded spin v0.5.2
+  Downloaded clap_lex v1.1.1
+  Downloaded constant_time_eq v0.2.6
+  Downloaded errno v0.3.3
+  Downloaded wait-timeout v0.2.0
+  Downloaded oorandom v11.1.3
+  Downloaded ciborium-io v0.2.1
+  Downloaded arrayref v0.3.7
+  Downloaded memoffset v0.9.0
+  Downloaded libm v0.2.7
+  Downloaded bit-set v0.5.3
+  Downloaded bit-vec v0.6.3
+  Downloaded tempfile v3.8.0
+  Downloaded tracing-attributes v0.1.26
+  Downloaded dashmap v5.5.3
+  Downloaded crossbeam-deque v0.8.3
+  Downloaded lock_api v0.4.10
+  Downloaded rustc-demangle v0.1.23
+  Downloaded walkdir v2.4.0
+  Downloaded pin-project-lite v0.2.13
+  Downloaded ciborium v0.2.1
+  Downloaded blake2b_simd v1.0.1
+  Downloaded find-msvc-tools v0.1.17
+  Downloaded getrandom v0.2.10
+  Downloaded ppv-lite86 v0.2.17
+  Downloaded log v0.4.20
+  Downloaded parking_lot_core v0.9.8
+  Downloaded smallvec v1.11.0
+  Downloaded unicode-ident v1.0.11
+  Downloaded either v1.9.0
+  Downloaded bitflags v2.4.0
+  Downloaded ryu v1.0.15
+  Downloaded crossbeam-epoch v0.9.15
+  Downloaded incrementalmerkletree v0.9.1
+  Downloaded crossbeam-utils v0.8.16
+  Downloaded half v1.8.2
+  Downloaded miniz_oxide v0.7.1
+  Downloaded tracing-core v0.1.31
+  Downloaded serde_derive v1.0.188
+  Downloaded backtrace v0.3.69
+  Downloaded clap v4.6.7
+  Downloaded uuid v1.4.1
+  Downloaded ahash v0.8.4
+  Downloaded tracing v0.1.37
+  Downloaded cpp_demangle v0.4.3
+  Downloaded memchr v2.6.3
+  Downloaded crossbeam-channel v0.5.8
+  Downloaded serde v1.0.188
+  Downloaded hashbrown v0.14.0
+  Downloaded inferno v0.11.14
+  Downloaded num-bigint v0.4.4
+  Downloaded serde_json v1.0.105
+  Downloaded cc v1.13.0
+  Downloaded clap_builder v4.6.7
+  Downloaded aho-corasick v1.0.5
+  Downloaded proptest v1.2.0
+  Downloaded regex v1.9.5
+  Downloaded gimli v0.28.0
+  Downloaded object v0.32.1
+  Downloaded regex-syntax v0.7.5
+  Downloaded rustix v0.38.11
+  Downloaded regex-automata v0.3.8
+   Compiling libc v0.2.189
+   Compiling cfg-if v1.0.0
+   Compiling autocfg v1.1.0
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.11
+   Compiling quote v1.0.45
+   Compiling typenum v1.20.1
+   Compiling rand_core v0.10.1
+   Compiling scopeguard v1.2.0
+   Compiling crossbeam-utils v0.8.16
+   Compiling either v1.9.0
+   Compiling libm v0.2.7
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.17
+   Compiling arrayvec v0.7.8
+   Compiling radium v0.7.0
+   Compiling rayon-core v1.13.0
+   Compiling spin v0.5.2
+   Compiling tap v1.0.1
+   Compiling subtle v2.6.1
+   Compiling getrandom v0.4.3
+   Compiling funty v2.0.0
+   Compiling once_cell v1.21.4
+   Compiling arrayref v0.3.7
+   Compiling constant_time_eq v0.2.6
+   Compiling rustix v0.38.11
+   Compiling memuse v0.2.2
+   Compiling bitflags v2.4.0
+   Compiling rustversion v1.0.22
+   Compiling serde v1.0.188
+   Compiling fastrand v2.0.0
+   Compiling static_assertions v1.1.0
+   Compiling cc v1.13.0
+   Compiling lazy_static v1.4.0
+   Compiling wyz v0.5.1
+   Compiling ppv-lite86 v0.2.17
+   Compiling blake2b_simd v1.0.1
+   Compiling byteorder v1.5.0
+   Compiling bitflags v1.3.2
+   Compiling bit-vec v0.6.3
+   Compiling quick-error v1.2.3
+   Compiling memoffset v0.9.0
+   Compiling crossbeam-epoch v0.9.15
+   Compiling num-traits v0.2.19
+   Compiling lock_api v0.4.10
+   Compiling cmov v0.5.4
+   Compiling itoa v1.0.9
+   Compiling fnv v1.0.7
+   Compiling tracing-core v0.1.31
+   Compiling serde_json v1.0.105
+   Compiling crunchy v0.2.2
+   Compiling memchr v2.6.3
+   Compiling bit-set v0.5.3
+   Compiling pin-project-lite v0.2.13
+   Compiling version_check v0.9.5
+   Compiling unarray v0.1.4
+   Compiling regex-syntax v0.6.29
+   Compiling thiserror v2.0.18
+   Compiling hybrid-array v0.4.15
+   Compiling ctutils v0.4.2
+   Compiling parking_lot_core v0.9.8
+   Compiling num-bigint v0.4.4
+   Compiling indexmap v1.9.3
+   Compiling uuid v1.4.1
+   Compiling regex-syntax v0.7.5
+   Compiling cpp_demangle v0.4.3
+   Compiling bitvec v1.0.1
+   Compiling ahash v0.8.4
+   Compiling smallvec v1.11.0
+   Compiling plotters-backend v0.3.7
+   Compiling equivalent v1.0.2
+   Compiling ryu v1.0.15
+   Compiling half v1.8.2
+   Compiling hex v0.4.3
+   Compiling crypto-common v0.2.2
+   Compiling inout v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling clap_lex v1.1.1
+   Compiling anstyle v1.0.14
+   Compiling ciborium-io v0.2.1
+   Compiling hashbrown v0.17.1
+   Compiling plotters-svg v0.3.7
+   Compiling ciborium-ll v0.2.1
+   Compiling debugid v0.8.0
+   Compiling itertools v0.10.5
+   Compiling bytemuck v1.25.0
+   Compiling crossbeam-deque v0.8.3
+   Compiling same-file v1.0.6
+   Compiling adler v1.0.2
+   Compiling constant_time_eq v0.6.2
+   Compiling clap_builder v4.6.7
+   Compiling gimli v0.28.0
+   Compiling getrandom v0.2.10
+   Compiling errno v0.3.3
+   Compiling wait-timeout v0.2.0
+   Compiling memmap2 v0.9.11
+   Compiling cast v0.3.0
+   Compiling hashbrown v0.14.0
+   Compiling symbolic-demangle v12.18.3
+   Compiling rustc-demangle v0.1.23
+   Compiling halo2_legacy_pdqsort v0.1.0
+   Compiling zerocopy v0.7.35
+   Compiling syn v2.0.117
+   Compiling cipher v0.5.2
+   Compiling rand_core v0.6.4
+   Compiling num-integer v0.1.47
+   Compiling universal-hash v0.6.1
+   Compiling blake3 v1.8.9
+   Compiling backtrace v0.3.69
+   Compiling findshlibs v0.10.2
+   Compiling proc-macro-error-attr2 v2.0.0
+   Compiling indexmap v2.14.2
+   Compiling regex-automata v0.3.8
+   Compiling aead v0.6.1
+   Compiling stable_deref_trait v1.2.0
+   Compiling hashbrown v0.12.3
+   Compiling rayon v1.12.0
+   Compiling rand_chacha v0.3.1
+   Compiling chacha20 v0.10.2
+   Compiling rand_xorshift v0.3.0
+   Compiling poly1305 v0.9.1
+   Compiling num-bigint v0.5.1
+   Compiling symbolic-common v12.18.3
+   Compiling rand v0.8.5
+   Compiling criterion-plot v0.5.0
+   Compiling cbc v0.2.1
+   Compiling dashmap v5.5.3
+   Compiling rand v0.10.2
+   Compiling chacha20poly1305 v0.11.0
+   Compiling plotters v0.3.7
+   Compiling cpufeatures v0.3.1
+   Compiling ff v0.14.0
+   Compiling is-terminal v0.4.17
+   Compiling tempfile v3.8.0
+   Compiling atty v0.2.14
+   Compiling num_cpus v1.16.0
+   Compiling miniz_oxide v0.7.1
+   Compiling walkdir v2.4.0
+   Compiling rgb v0.8.53
+   Compiling group v0.14.0
+   Compiling uint v0.9.5
+   Compiling rusty-fork v0.3.0
+   Compiling clap v4.6.7
+   Compiling crossbeam-channel v0.5.8
+   Compiling quick-xml v0.26.0
+   Compiling object v0.32.1
+   Compiling num-format v0.4.4
+   Compiling zcash_spec v0.2.1
+   Compiling bech32 v0.11.1
+   Compiling addr2line v0.21.0
+   Compiling proptest v1.2.0
+   Compiling regex v1.9.5
+   Compiling pprof v0.15.0
+   Compiling oorandom v11.1.3
+   Compiling log v0.4.20
+   Compiling str_stack v0.1.0
+   Compiling anes v0.1.6
+   Compiling cpubits v0.1.1
+   Compiling fpe v0.7.0
+   Compiling zcash_note_encryption v0.5.1
+   Compiling maybe-rayon v0.1.1
+   Compiling aes v0.9.2
+   Compiling inferno v0.11.14
+   Compiling nix v0.26.4
+   Compiling spin v0.10.1
+   Compiling nonempty v0.11.0
+   Compiling corez v0.1.1
+   Compiling proc-macro-error2 v2.0.1
+   Compiling zeroize_derive v1.4.2
+   Compiling serde_derive v1.0.188
+   Compiling tracing-attributes v0.1.26
+   Compiling thiserror-impl v2.0.18
+   Compiling equator-macro v0.4.2
+   Compiling incrementalmerkletree v0.9.1
+   Compiling visibility v0.1.1
+   Compiling getset v0.1.3
+   Compiling zeroize v1.8.1
+   Compiling equator v0.4.2
+   Compiling pasta_curves v0.6.4
+   Compiling bls12_381 v0.9.0
+   Compiling zip32 v0.3.0
+   Compiling jubjub v0.11.1
+   Compiling aligned-vec v0.6.4
+   Compiling tracing v0.1.37
+   Compiling shardtree v0.8.0
+   Compiling sinsemilla v0.2.1
+   Compiling halo2_proofs v0.4.2 (https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366)
+   Compiling halo2_poseidon v0.2.1 (https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366)
+   Compiling ciborium v0.2.1
+   Compiling reddsa v0.6.1
+   Compiling tinytemplate v1.2.1
+   Compiling criterion v0.5.1
+   Compiling halo2_gadgets v0.6.0 (https://github.com/zcash/halo2.git?rev=05349366226b02caa462b019ce924d10474a7646#05349366)
+   Compiling orchard v0.17.0-pre.0 (orchard-ironwood-recovery)
+    Finished `bench` profile [optimized + debuginfo] target(s) in 34.89s
+warning: the following packages contain code that will be rejected by a future version of Rust: proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running benches/recovery.rs (target-bench/release/deps/recovery-0835ab14aaa405b9)
+fp64 Recovery layout packed_words=32768 arithmetic_columns=44/64
+rss-key-ready 1797614265572610000
+rss-proof-window 1797614265572615000 1797614265887398000
+recovery run=0 bytes=63246 synthesis_prove_ms=314.781 decode_verify_ms=73.738
+rss-proof-window 1797614265961216000 1797614266271442000
+recovery run=1 bytes=62734 synthesis_prove_ms=310.224 decode_verify_ms=73.481
+rss-proof-window 1797614266345003000 1797614266658575000
+recovery run=2 bytes=63246 synthesis_prove_ms=313.570 decode_verify_ms=73.311
+rss-proof-window 1797614266731950000 1797614267042952000
+recovery run=3 bytes=63214 synthesis_prove_ms=311.001 decode_verify_ms=73.591
+rss-proof-window 1797614267116617000 1797614267437089000
+recovery run=4 bytes=62254 synthesis_prove_ms=320.470 decode_verify_ms=73.549
+rss-proof-window 1797614267510718000 1797614267831347000
+recovery run=5 bytes=63438 synthesis_prove_ms=320.627 decode_verify_ms=73.170
+rss-proof-window 1797614267904603000 1797614268226677000
+recovery run=6 bytes=62862 synthesis_prove_ms=322.072 decode_verify_ms=74.769
+rss-proof-window 1797614268301498000 1797614268625719000
+recovery run=7 bytes=62830 synthesis_prove_ms=324.220 decode_verify_ms=73.415
+rss-proof-window 1797614268699207000 1797614269005784000
+recovery run=8 bytes=63118 synthesis_prove_ms=306.575 decode_verify_ms=73.284
+rss-proof-window 1797614269079151000 1797614269392648000
+recovery run=9 bytes=63086 synthesis_prove_ms=313.495 decode_verify_ms=73.644
+rss-proof-window 1797614269466386000 1797614269815699000
+recovery run=10 bytes=62830 synthesis_prove_ms=349.311 decode_verify_ms=73.269
+recovery process peak RSS bytes=837697536
+       45.92 real       270.10 user        20.21 sys
+          2110996480  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             4764148  page reclaims
+               11338  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                 120  messages sent
+                2539  messages received
+                 411  signals received
+                6866  voluntary context switches
+              164343  involuntary context switches
+         18405470842  instructions retired
+          8003420495  cycles elapsed
+           101876600  peak memory footprint
+EXIT=0

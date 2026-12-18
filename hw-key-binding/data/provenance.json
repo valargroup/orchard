@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-18",
+  "machine": "Apple M3 Ultra, 96 GiB, macOS 27.2.1",
+  "threads": 1,
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "rustflags": "-C target-cpu=native",
+  "orchard_binding_branch": "adam/hw-key-binding @ f2c2a795ec",
+  "orchard_recovery_pr": "zcash/orchard PR 605 @ 7a24635706",
+  "halo2_pin": "zcash/halo2 @ 0534936622 (PR 1019 head, includes Hinoki from PR 1021)",
+  "stark_prototype": "valargroup/keystone3-firmware adam/sok-sk-bench @ 70103ccf83"
+}

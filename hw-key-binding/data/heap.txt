@@ -1,0 +1,4 @@
+binding run=0 compile_peak_bytes=399894788 key_live_bytes=21420640 proof_transient_peak_bytes=14422438 proof_bytes=52094
+binding run=1 compile_peak_bytes=399894788 key_live_bytes=21420640 proof_transient_peak_bytes=14028966 proof_bytes=52190
+recovery run=0 compile_peak_bytes=622131575 key_live_bytes=118166654 proof_transient_peak_bytes=60726472 proof_bytes=62990
+recovery run=1 compile_peak_bytes=622131575 key_live_bytes=118166654 proof_transient_peak_bytes=60726472 proof_bytes=62702

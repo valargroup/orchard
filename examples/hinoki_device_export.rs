@@ -10,12 +10,19 @@ use halo2_proofs::plonk::hinoki::FIXED_RANDOMNESS;
 use orchard::circuit::KeyBindingBenchmarkFixture;
 
 fn main() {
-    let out = std::path::PathBuf::from(std::env::args().nth(1).expect("usage: hinoki_device_export <dir>"));
+    let out = std::path::PathBuf::from(
+        std::env::args()
+            .nth(1)
+            .expect("usage: hinoki_device_export <dir>"),
+    );
     let seed = [0x17; 32];
     let fixture = KeyBindingBenchmarkFixture::build();
     *FIXED_RANDOMNESS.lock().unwrap() = Some((seed, 0));
     let stock = fixture.prove().expect("stock proof").to_bytes();
-    assert!(fixture.decode_and_verify(&stock), "the stock proof verifies");
+    assert!(
+        fixture.decode_and_verify(&stock),
+        "the stock proof verifies"
+    );
 
     let device = fixture.lowmem_prover();
     let (key, instances, bits, tape) = device.device_inputs().expect("advice tape");
@@ -33,8 +40,13 @@ fn main() {
     .expect("witness serializes");
 
     *FIXED_RANDOMNESS.lock().unwrap() = Some((seed, 0));
-    let proof = device.prove_with_tape(tape.clone()).expect("proof from the tape");
-    assert!(proof == stock, "the tape proof matches the stock proof byte for byte");
+    let proof = device
+        .prove_with_tape(tape.clone())
+        .expect("proof from the tape");
+    assert!(
+        proof == stock,
+        "the tape proof matches the stock proof byte for byte"
+    );
 
     std::fs::write(out.join("binding_key.zst"), &packed).unwrap();
     std::fs::write(out.join("binding_witness.bin"), &witness).unwrap();

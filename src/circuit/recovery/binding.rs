@@ -31,8 +31,8 @@ use halo2_proofs::{
     circuit::{Layouter, SimpleFloorPlanner, Value},
     plonk::{
         hinoki::{
-            BinaryCircuitBuilder, CircuitLayout, DeviceKey, HinokiKey, HinokiProof,
-            InstanceShape, InstanceValue,
+            BinaryCircuitBuilder, CircuitLayout, DeviceKey, HinokiKey, HinokiProof, InstanceShape,
+            InstanceValue,
         },
         Advice, Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
     },
@@ -479,7 +479,11 @@ impl KeyBindingDeviceProver {
     /// Prove from an advice tape, as a device does, and return the encoded proof.
     pub fn prove_with_tape(&self, tape: Vec<Fp>) -> Result<Vec<u8>, String> {
         self.key
-            .prove_with_tape(&self.instances.each_ref().map(Vec::as_slice), &self.bits, tape)
+            .prove_with_tape(
+                &self.instances.each_ref().map(Vec::as_slice),
+                &self.bits,
+                tape,
+            )
             .map(|proof| proof.to_bytes())
     }
 }

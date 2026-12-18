@@ -328,10 +328,9 @@ fn mark(name: &str) {
     let tries = GRIND_TRIES.swap(0, Relaxed);
     let decoded = KEY_BYTES_DECODED.swap(0, Relaxed);
     if TRACKING.load(Relaxed) {
-        for (total, n) in TOTALS
-            .iter()
-            .zip([products, reductions, imul, leaves, nodes, hashed, tries, decoded])
-        {
+        for (total, n) in TOTALS.iter().zip([
+            products, reductions, imul, leaves, nodes, hashed, tries, decoded,
+        ]) {
             total.fetch_add(n as usize, Relaxed);
         }
     }
@@ -366,10 +365,7 @@ fn site(ips: &[usize]) -> String {
     let mut found = Vec::new();
     for &ip in ips.iter().take_while(|&&ip| ip != 0) {
         backtrace::resolve(ip as *mut _, |symbol| {
-            let name = symbol
-                .name()
-                .map(|n| format!("{n:#}"))
-                .unwrap_or_default();
+            let name = symbol.name().map(|n| format!("{n:#}")).unwrap_or_default();
             let file = symbol
                 .filename()
                 .map(|f| f.display().to_string())

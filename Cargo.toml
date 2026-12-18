@@ -108,6 +108,8 @@ sinsemilla = { version = "0.2.1", features = ["test-dependencies"] }
 zcash_note_encryption = { version = "0.5.1", features = ["pre-zip-212"] }
 incrementalmerkletree = { version = "0.9.1", features = ["test-dependencies"] }
 shardtree = "0.8"
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+zstd = "0.13"
 
 [dev-dependencies.halo2_gadgets]
 version = "0.6"
@@ -134,6 +136,8 @@ multicore = ["std", "dep:rayon", "halo2_proofs?/multicore"]
 dev-graph = ["halo2_proofs?/dev-graph", "image", "plotters"]
 verifier-fingerprint = ["circuit", "halo2_proofs/unstable-verifier-fingerprint"]
 recovery-circuit = ["circuit", "dep:blake3", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
+# Export the key-binding statement for the Keystone bench prover.
+hinoki-device-export = ["recovery-circuit", "halo2_proofs/device-key"]
 test-dependencies = ["proptest", "rand/std", "rand/std_rng"]
 zeroize = ["dep:zeroize", "pasta_curves/zeroize", "reddsa/zeroize", "zip32/zeroize"]
 # Sinsemilla's position-weighted tables, built on first use, covering Orchard Merkle messages.
@@ -185,14 +189,18 @@ debug = true
 
 # Memory probe only: the pinned Halo 2 plus the low-memory Hinoki prover.
 [patch."https://github.com/zcash/halo2.git"]
-halo2_gadgets = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
-halo2_proofs = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
-halo2_poseidon = { git = "https://github.com/valargroup/halo2.git", rev = "dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7" }
+halo2_gadgets = { git = "https://github.com/valargroup/halo2.git", rev = "1d4a0773fb5d8968a21b36dc40d94aad545da6b1" }
+halo2_proofs = { git = "https://github.com/valargroup/halo2.git", rev = "1d4a0773fb5d8968a21b36dc40d94aad545da6b1" }
+halo2_poseidon = { git = "https://github.com/valargroup/halo2.git", rev = "1d4a0773fb5d8968a21b36dc40d94aad545da6b1" }
 
 [[bench]]
 name = "hinoki_stages"
 harness = false
 required-features = ["recovery-circuit"]
+
+[[example]]
+name = "hinoki_device_export"
+required-features = ["hinoki-device-export"]
 
 [[bench]]
 name = "hinoki_lowmem"

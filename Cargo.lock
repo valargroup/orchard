@@ -479,6 +479,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "color_quant"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -824,6 +833,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a26ae43d7bcc3b814de94796a5e736d4029efb0ee900c12e2d54c993ad1a1e07"
 
 [[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
+
+[[package]]
 name = "equator"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1152,7 +1173,7 @@ dependencies = [
 [[package]]
 name = "halo2_gadgets"
 version = "0.6.0"
-source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
+source = "git+https://github.com/valargroup/halo2.git?rev=1d4a0773fb5d8968a21b36dc40d94aad545da6b1#1d4a0773fb5d8968a21b36dc40d94aad545da6b1"
 dependencies = [
  "arrayvec",
  "bitvec",
@@ -1180,7 +1201,7 @@ checksum = "47716fe1ae67969c5e0b2ef826f32db8c3be72be325e1aa3c1951d06b5575ec5"
 [[package]]
 name = "halo2_poseidon"
 version = "0.2.1"
-source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
+source = "git+https://github.com/valargroup/halo2.git?rev=1d4a0773fb5d8968a21b36dc40d94aad545da6b1#1d4a0773fb5d8968a21b36dc40d94aad545da6b1"
 dependencies = [
  "bitvec",
  "ff",
@@ -1191,7 +1212,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.4.2"
-source = "git+https://github.com/valargroup/halo2.git?rev=dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7#dbc687dcddc6b251b48e8c0d74b95e6d6b2e6af7"
+source = "git+https://github.com/valargroup/halo2.git?rev=1d4a0773fb5d8968a21b36dc40d94aad545da6b1#1d4a0773fb5d8968a21b36dc40d94aad545da6b1"
 dependencies = [
  "blake2b_simd",
  "blake3",
@@ -1202,9 +1223,11 @@ dependencies = [
  "maybe-rayon",
  "pasta_curves",
  "plotters",
+ "postcard",
  "rand 0.10.2",
  "rand_core 0.10.1",
  "ruzstd",
+ "serde",
  "tabbycat",
  "tracing",
  "zstd",
@@ -1260,6 +1283,9 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "hybrid-array"
@@ -1857,6 +1883,7 @@ dependencies = [
  "nonempty",
  "pasta_curves",
  "plotters",
+ "postcard",
  "pprof",
  "proptest",
  "rand 0.10.2",
@@ -1873,6 +1900,7 @@ dependencies = [
  "zcash_spec",
  "zeroize",
  "zip32",
+ "zstd",
 ]
 
 [[package]]
@@ -1897,9 +1925,11 @@ dependencies = [
  "blake2b_simd",
  "ff",
  "group",
+ "hex",
  "lazy_static",
  "maybe-rayon",
  "rand 0.10.2",
+ "serde",
  "static_assertions",
  "subtle",
  "zeroize",
@@ -2022,6 +2052,18 @@ checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
  "cpufeatures",
  "universal-hash",
+]
+
+[[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
 ]
 
 [[package]]

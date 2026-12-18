@@ -464,6 +464,24 @@ impl KeyBindingDeviceProver {
             )
             .map(|proof| proof.to_bytes())
     }
+
+    /// The device key, public inputs, binary inputs and advice tape, which
+    /// are all a device without the circuit needs to prove.
+    pub fn device_inputs(&self) -> Result<(&DeviceKey, Vec<Vec<Fp>>, &[bool], Vec<Fp>), String> {
+        let tape = self.key.witness_tape(
+            &self.circuit,
+            &self.instances.each_ref().map(Vec::as_slice),
+            &self.bits,
+        )?;
+        Ok((&self.key, self.instances.to_vec(), &self.bits, tape))
+    }
+
+    /// Prove from an advice tape, as a device does, and return the encoded proof.
+    pub fn prove_with_tape(&self, tape: Vec<Fp>) -> Result<Vec<u8>, String> {
+        self.key
+            .prove_with_tape(&self.instances.each_ref().map(Vec::as_slice), &self.bits, tape)
+            .map(|proof| proof.to_bytes())
+    }
 }
 
 #[cfg(test)]

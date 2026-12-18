@@ -1,0 +1,420 @@
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -38,6 +38,7 @@
+         let start = Instant::now();
+         assert!(fixture.decode_and_verify(&encoded));
+         verify.push(start.elapsed().as_secs_f64() * 1e3);
++        if i==0 { fixture.check_c(&proof); }
+         println!("sample {label} {i} {:.3} {:.3} {}", prove[i], verify[i], encoded.len());
+     }
+     let bytes=median(sizes[1..].to_vec());
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -201,7 +201,7 @@
+ }
+ 
+ /// The commitment `C` as eight little-endian 64-bit words, computed natively.
+-fn commitment_words(
++pub(super) fn commitment_words(
+     sk: &SpendingKey,
+     bonsai_key: &[u8; BONSAI_KEY_BYTES],
+     blinding: &[u8; KEY_BYTES],
+--- a/src/circuit/recovery/proof/binary.rs
++++ b/src/circuit/recovery/proof/binary.rs
+@@ -145,14 +145,14 @@
+                 .iter()
+                 .flat_map(|message| message_bits(message)),
+         );
+-        // Unbound probe gates accept any bits; use a fixed pattern.
+-        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+-        inputs.extend((0..self.extra_inputs).map(|_| {
+-            state ^= state << 13;
+-            state ^= state >> 7;
+-            state ^= state << 17;
+-            state & 1 != 0
+-        }));
++
++        let start=inputs.len();
++        inputs.extend(message_bits(&super::super::LEAF));
++        inputs.extend(core::iter::repeat_n(false,8*257));
++        let digest=blake2b_simd::Params::new().personal(crate::note::PRF_EXPAND_PERSONALIZATION).hash(&hash_preimages[0]);
++        inputs.extend(message_bits(digest.as_bytes()));
++        inputs.extend(core::iter::repeat_n(false,32*257));
++        assert_eq!(inputs.len()-start,self.extra_inputs);
+         if inputs.len() != self.input_count {
+             return Err("recovery binary input length mismatch");
+         }
+--- a/src/circuit/recovery/proof/keystone_probe.rs
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -37,18 +37,19 @@
+ }
+ 
+ /// Add the chosen spend-side gates and return how many inputs they allocated.
+-pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<usize, &'static str> {
++pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra, cells:&[halo2_proofs::plonk::hinoki::CellAddress]) -> Result<usize, &'static str> {
+     let mut count = 0;
+     if matches!(extra, KeystoneExtra::Plain) { return Ok(0); }
+     // The commitment and registry hashes use word additions, as the
+     // JoinSplit's own membership paths do.
+     *g = core::mem::take(g).with_word_additions(0, 4_000);
+ 
+-    let mut pk = Vec::new();
++
+     let mut digest_bits = Vec::new();
+     if matches!(extra, KeystoneExtra::Batch) {
+         let mut node: [[BinaryWire;32];8] = {
+             let bits = inputs(g, 256, &mut count)?;
++            for (&cell,limb) in cells[0..4].iter().zip(bits.chunks_exact(64)){g.bind(cell,limb)?;}
+             array::from_fn(|w| array::from_fn(|b| bits[w*32+b].clone()))
+         };
+         const KEY_DEPTH: usize = 8;
+@@ -70,21 +71,11 @@
+ 
+ 
+         digest_bits.extend(node.into_iter().flatten());
+-    } else if !matches!(extra, KeystoneExtra::Open) {
+-        pk = inputs(g, 8 * PUBLIC_KEY_BYTES, &mut count)?;
+-        let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
+-        digest_bits.extend(digest.iter().take(4).flatten().cloned());
++
+     }
+-    let r = inputs(g, 256, &mut count)?;
+-    let keys = inputs(g, 3 * 256, &mut count)?;
+-    let mut message = r;
+-    message.extend((0..8).map(|bit| BinaryWire::constant(0xfe_u8 >> bit & 1 != 0)));
+-    message.extend(keys);
+-    message.extend(digest_bits);
+-    let commitment = blake2b(g, b"Zcash_ExpandSeed", &message)?;
+-
+-    if matches!(extra, KeystoneExtra::Open) { return Ok(count); }
+-    let bits: Vec<_> = commitment.iter().flatten().cloned().collect();
++    for (&cell,limb) in cells[8..12].iter().zip(digest_bits.chunks_exact(64)){g.bind(cell,limb)?;}
++    let bits = inputs(g, 512, &mut count)?;
++    for (&cell,limb) in cells[12..20].iter().zip(bits.chunks_exact(64)){g.bind(cell,limb)?;}
+     let leaf = array::from_fn(|w| array::from_fn(|b| bits[w * 32 + b].clone()));
+     let mut node = derive_key_block(g, "Zcash Keystone registry leaf v1", &leaf)?;
+     for level in 0..DEPTH {
+@@ -100,13 +91,10 @@
+                 block[w + 8][b] = g.xor(theirs, &swap)?;
+             }
+         }
+-        node = derive_key_block(g, &node_context(level), &block)?;
++        node = derive_key_block(g, &alloc::format!("Device registry, level {level}"), &block)?;
+     }
+ 
+-    if matches!(extra, KeystoneExtra::Full) {
+-        let tx = inputs(g, 256, &mut count)?;
+-        let sig = inputs(g, 8 * SIGNATURE_BYTES, &mut count)?;
+-        bonsai_probe::verify_signature(g, &tx, &pk, &sig);
+-    }
++
++    for (&cell,limb) in cells[4..8].iter().zip(node.as_flattened().chunks_exact(64)){g.bind(cell,limb)?;}
+     Ok(count)
+ }
+--- a/src/circuit/recovery/proof/layout.rs
++++ b/src/circuit/recovery/proof/layout.rs
+@@ -23,6 +23,7 @@
+ 
+ #[derive(Debug)]
+ pub(super) struct Layout {
++    pub(super) auth: Vec<CellAddress>,
+     pub(super) leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
+     pub(super) roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+     /// Every delegated BLAKE2b call, in synthesis order.
+@@ -40,7 +41,9 @@
+             .map(CapturedHashes::new);
+         let mut leaves = BTreeMap::<_, Vec<CellAddress>>::new();
+         let mut roots = BTreeMap::<_, Vec<CellAddress>>::new();
++        let mut auth=Vec::new();
+         let synthesized = CircuitLayout::from_circuit(ROW_LOG, circuit, |region, name, cell| {
++            if name=="external authorization" {auth.push(cell);}
+             if name == LEAF_REGION {
+                 leaves.entry(region).or_default().push(cell);
+             } else if name == ROOT_REGION {
+@@ -118,8 +121,9 @@
+             None if BINARY_BLAKE2B => return Err("missing recovery BLAKE2b capture".into()),
+             None => Vec::new(),
+         };
++        auth.sort_by_key(|c|c.1); assert_eq!(auth.len(),20);
+         Ok(Self {
+-            leaves,
++            auth,leaves,
+             roots,
+             hashes,
+         })
+--- a/src/circuit/recovery/proof/preimages.rs
++++ b/src/circuit/recovery/proof/preimages.rs
+@@ -22,7 +22,7 @@
+ /// The domain separator occupies one byte immediately after a PRF key.
+ const DOMAIN_BYTES: usize = 1;
+ /// `ask`, `nk`, external `rivk`, and internal `rivk` are shared by all notes.
+-const SHARED_KEY_CALLS: usize = 4;
++const SHARED_KEY_CALLS: usize = 2;
+ /// Each input and output note derives `psi` and `rcm`.
+ const CALLS_PER_NOTE: usize = 2;
+ /// Every action has one input and one output note.
+@@ -39,6 +39,7 @@
+ /// The exact call lengths, in synthesis order, independent of witness values.
+ pub(super) fn lengths() -> [usize; CALLS] {
+     let mut lengths = [KEY_PREIMAGE_BYTES; CALLS];
++    lengths[0] = KEY_PREIMAGE_BYTES + 4 * FIELD_BYTES;
+     lengths[SHARED_KEY_CALLS - 1] = INTERNAL_PREIMAGE_BYTES;
+     for note in lengths[SHARED_KEY_CALLS..].chunks_exact_mut(CALLS_PER_NOTE) {
+         note[0] = PSI_PREIMAGE_BYTES;
+@@ -57,18 +58,10 @@
+ pub(super) fn capture<const BINARY_BLAKE2B: bool>(
+     circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
+ ) -> Result<Vec<Vec<u8>>, &'static str> {
+-    let sk = known(circuit.sk.as_ref())?;
++
++    let [ak,nk,external_rivk] = known(circuit.fvk)?;
+     let mut preimages = Vec::with_capacity(CALLS);
+-    for domain in [ASK_DOMAIN, NK_DOMAIN, LEGACY_RIVK_DOMAIN] {
+-        preimages.push(prf(sk.to_bytes(), domain, &[]));
+-    }
+-
+-    // `SpendAuthorizingKey` normalizes the sign of its validating point, but
+-    // not its x-coordinate. These are the same canonical bytes that
+-    // `internal_rivk_limbs` obtains from the reduced external rivk, ak and nk.
+-    let external_rivk = CommitIvkRandomness::from(sk).to_bytes();
+-    let ak = SpendValidatingKey::from(&SpendAuthorizingKey::from(sk)).to_bytes();
+-    let nk = NullifierDerivingKey::from(sk).to_bytes();
++    preimages.push(prf(&super::super::TEST_R,super::super::TEST_DOMAIN,&[&ak,&nk,&external_rivk,&super::super::batch_root()]));
+     preimages.push(prf(&external_rivk, INTERNAL_RIVK_DOMAIN, &[&ak, &nk]));
+ 
+     for (input, output) in circuit.inputs.iter().zip(&circuit.outputs) {
+--- a/src/circuit/recovery/proof.rs
++++ b/src/circuit/recovery/proof.rs
+@@ -117,7 +117,7 @@
+             layout.roots,
+             &layout.hashes,
+             RECOVERY_HASH_WORD_BUDGETS,
+-            |g| keystone_probe::add(g, extra),
++            |g| keystone_probe::add(g, extra, &layout.auth),
+         )?;
+         std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
+         let key = HinokiKey::from_circuit_with_separated_binary(
+@@ -248,6 +248,7 @@
+ fn instance_shape() -> InstanceShape {
+     let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
+     columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
++    columns[PRIMARY_COLUMN].extend([InstanceValue::Unsigned(64);8]);
+     for row in ROOT_ROW..ROOT_ROW + ROOT_LIMBS {
+         columns[PRIMARY_COLUMN][row] =
+             InstanceValue::Unsigned((ROOT_LIMB_BYTES * u8::BITS as usize) as u8);
+--- a/src/circuit/recovery/testing.rs
++++ b/src/circuit/recovery/testing.rs
+@@ -132,6 +132,7 @@
+         }
+     });
+     let instance = Instance {
++        device_c: super::extra_public(&super::binding::commitment_words(&sk,&super::batch_root(),&super::TEST_R).map(u64::to_le_bytes).as_flattened()),
+         anchor: tree.anchor(),
+         nullifiers,
+         commitments: notes_out.each_ref().map(|note| note.commitment().into()),
+@@ -139,7 +140,7 @@
+         value_balance,
+     };
+     let circuit = IronwoodJoinSplit {
+-        sk: Value::known(sk),
++        fvk: Value::known(fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap()),
+         inputs: input_notes,
+         outputs: output_notes,
+     };
+@@ -214,6 +215,13 @@
+         }
+     }
+ 
++    /// Verify that changing the public C alone breaks the check.
++    pub fn check_c(&self,proof:&HinokiProof) {
++        for offset in [0,4] {
++        let mut changed = self.instances.clone();
++        changed[super::PRIMARY_COLUMN][super::PRIMARY_LEN+offset] += Fp::from(1);
++        assert!(!self.key.verify_instances(&changed,proof)); }
++    }
+     /// Arithmetic opening columns and total columns in the commitment grid.
+     pub fn opening_columns(&self) -> (usize, usize) {
+         self.key.opening_columns()
+--- a/src/circuit/recovery.rs
++++ b/src/circuit/recovery.rs
+@@ -157,6 +157,32 @@
+ 
+ /// Number of inputs and outputs in an IronwoodJoinSplit.
+ const NOTES: usize = 2;
++/// Fixed fixture blinding for pairing with the binding prover.
++const TEST_R: [u8;32] = [11;32];
++/// Synthetic digest for the external key.
++const LEAF: [u8;32] = [42;32];
++/// Root under the deterministic leftmost fixture path.
++fn ascend(mut node:[u8;32],depth:usize,tag:&str)->[u8;32] {
++ for level in 0..depth {
++    let mut block=[0;64];
++    block[..32].copy_from_slice(&node);
++    node=blake3::derive_key(&alloc::format!("{tag}, level {level}"),&block);
++ }
++ node
++}
++/// Commit to a set of 256 key digests.
++fn batch_root()->[u8;32]{ascend(LEAF,8,"Device keys")}
++/// Hash the private C into a registry leaf, then compute the registry anchor.
++fn registry(c:&[u8])->[u8;32] {
++ ascend(blake3::derive_key("Zcash Keystone registry leaf v1",c),32,"Device registry")
++}
++/// Public digest of the selected key and independent public registry anchor.
++fn extra_public(c:&[u8])->[u64;8]{
++ use halo2_gadgets::utilities::reduction::le_words;
++ [le_words(LEAF),le_words(registry(c))].concat().try_into().unwrap()
++}
++/// Match the binding proof's placeholder domain.
++const TEST_DOMAIN:u8=0xfe;
+ /// The byte length of an Orchard spending key.
+ const KEY_BYTES: usize = 32;
+ /// Circuit domain size for the BLAKE2b layout with one lane per note.
+@@ -392,7 +418,7 @@
+ /// The IronwoodJoinSplit circuit, with its private inputs.
+ struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
+     /// The spending key that every input is under.
+-    sk: Value<SpendingKey>,
++    fvk: Value<[[u8;32];3]>,
+     inputs: [InputNote; NOTES],
+     outputs: [OutputNote; NOTES],
+ }
+@@ -400,7 +426,7 @@
+ impl IronwoodJoinSplit {
+     fn with_blake2b<const BINARY_BLAKE2B: bool>(self) -> IronwoodJoinSplit<BINARY_BLAKE2B> {
+         IronwoodJoinSplit {
+-            sk: self.sk,
++            fvk: self.fvk,
+             inputs: self.inputs,
+             outputs: self.outputs,
+         }
+@@ -412,7 +438,7 @@
+ fn derive_keys(
+     config: &Config,
+     mut layouter: impl Layouter<Fp>,
+-    sk: Value<[u8; KEY_BYTES]>,
++    fvk: Value<[[u8;32];3]>,
+ ) -> Result<(Cell, [Cell; 2]), Error> {
+     let Config {
+         input_hashes: [hash, randomness_hash],
+@@ -421,32 +447,59 @@
+         ..
+     } = config;
+ 
+-    // Spend authority. `ask`, `nk` and the external `rivk` are `PRF^expand` outputs of
+-    // `sk`, `ak` is the x-coordinate of `[ask] SpendAuthG`, and the internal `rivk`
+-    // derives from the external one with `ak` and `nk`.
+-    let keys = legacy_key_limbs(
+-        hash,
+-        randomness_hash,
+-        reduction,
+-        layouter.namespace(|| "legacy key PRFs"),
+-        sk,
+-    )?;
+-    let ak = spend_validating_key_x(curve, reduction, &mut layouter, &keys.ask)?;
+-    let ak = reduction.base_words(layouter.namespace(|| "canonical ak"), &ak)?;
+-    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &keys.nk)?;
++
++    use halo2_gadgets::{utilities::reduction::le_words, blake2b::Blake2bHasher};
++    let [ak,nk,external] = fvk.transpose_array();
++    let ak = reduction.witness_words(&mut layouter,"ak",ak.map(le_words))?;
++    let ak = reduction.require_base_words(layouter.namespace(|| "canonical ak"), &ak)?;
++    let nk_limbs = reduction.witness_words(&mut layouter,"nk",nk.map(le_words))?;
++    let nk_limbs = reduction.require_base_words(layouter.namespace(|| "canonical nk"), &nk_limbs)?;
++    let external = reduction.witness_words(&mut layouter,"rivk",external.map(le_words))?;
++    let key_root = reduction.witness_words(&mut layouter,"batch root",Value::known(le_words(batch_root())))?;
++    let digest = layouter.assign_region(|| "device commitment", |mut region| {
++      let mut hasher = Blake2bHasher::new(hash, &mut region)?;
++      let r = hasher.assign_preimage(&Value::known(TEST_R).transpose_array())?;
++      let a = hasher.encode_words(ak.iter())?;
++      let n = hasher.encode_words(nk_limbs.iter())?;
++      let e = hasher.encode_words(external.iter())?;
++      let extra = hasher.encode_words(key_root.iter())?;
++      prf_expand::prf_expand(&mut hasher,&r,TEST_DOMAIN,&[&a,&n,&e,&extra])
++    })?;
++
++    let public = fvk.map(|keys| {
++        let mut preimage = TEST_R.to_vec();
++        preimage.push(TEST_DOMAIN);
++        preimage.extend(keys.into_iter().flatten());
++        preimage.extend(batch_root());
++        extra_public(blake2b_simd::Params::new().personal(PRF_EXPAND_PERSONALIZATION).hash(&preimage).as_bytes())
++    }).transpose_array();
++    let pubs = layouter.assign_region(|| "external authorization", |mut region| {
++        let mut pubs=Vec::new();
++        for (i,word) in public.iter().enumerate(){
++            pubs.push(region.assign_advice(|| "public",config.membership,i,||word.map(Fp::from))?);
++        }
++        for (i,word) in key_root.iter().chain(digest.iter()).enumerate(){
++            word.copy_advice(|| "private", &mut region, config.membership, 8+i)?;
++        }
++        Ok(pubs)
++    })?;
++    for (i,word) in pubs.iter().enumerate() {
++        layouter.constrain_instance(word.cell(),config.primary,PRIMARY_LEN+i)?;
++    }
++    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &nk_limbs)?;
+     let internal_rivk = internal_rivk_limbs(
+         randomness_hash,
+         reduction,
+         layouter.namespace(|| "internal rivk"),
+-        &keys.external_rivk,
++        &external,
+         &ak,
+-        &keys.nk,
++        &nk_limbs,
+     )?;
+ 
+     // `ivk = Commit^ivk_rivk(ak, nk)` for each scope, and neither may be zero. The two
+     // commitments share the Sinsemilla hash of `ak` and `nk`.
+     let ak_bits = reduction.limb_bits(layouter.namespace(|| "ak bits"), &ak)?;
+-    let nk_bits = reduction.limb_bits(layouter.namespace(|| "nk bits"), &keys.nk)?;
++    let nk_bits = reduction.limb_bits(layouter.namespace(|| "nk bits"), &nk_limbs)?;
+     let message = [&ak_bits[..L_ORCHARD_BASE], &nk_bits[..L_ORCHARD_BASE]].concat();
+     let (q, r) = commit_bases(OrchardCommitDomains::CommitIvk);
+     let ivk_hash = curve.sinsemilla_hash(layouter.namespace(|| "shared IVK hash"), q, &message)?;
+@@ -460,7 +513,7 @@
+         reduction.require_nonzero(layouter.namespace(|| "nonzero ivk"), &ivk)?;
+         Ok::<_, Error>(ivk)
+     };
+-    let external = derive_ivk("external ivk", &keys.external_rivk)?;
++    let external = derive_ivk("external ivk", &external)?;
+     let internal = derive_ivk("internal ivk", &internal_rivk)?;
+     Ok((nk, [external, internal]))
+ }
+@@ -652,7 +705,7 @@
+ 
+     fn without_witnesses(&self) -> Self {
+         Self {
+-            sk: Value::unknown(),
++            fvk: Value::unknown(),
+             inputs: core::array::from_fn(|_| InputNote {
+                 note: Value::unknown(),
+                 g_d: Value::unknown(),
+@@ -681,8 +734,8 @@
+         config.input_hashes[0].load_table(&mut layouter)?;
+         config.curve.load(&mut layouter)?;
+         let instance = config.primary;
+-        let sk = self.sk.as_ref().map(|sk| *sk.to_bytes());
+-        let (nk, ivks) = derive_keys(&config, layouter.namespace(|| "shared keys"), sk)?;
++        let fvk = self.fvk;
++        let (nk, ivks) = derive_keys(&config, layouter.namespace(|| "shared keys"), fvk)?;
+ 
+         let mut inputs = Vec::with_capacity(NOTES);
+         let mut outputs = Vec::with_capacity(NOTES);
+@@ -717,6 +770,7 @@
+ /// Public inputs to the IronwoodJoinSplit circuit.
+ struct Instance {
+     /// The anchor of the rehashed commitment tree.
++    device_c: [u64;8],
+     anchor: RecoveryAnchor,
+     /// The nullifier of each input.
+     nullifiers: [Nullifier; NOTES],
+@@ -745,6 +799,7 @@
+             .collect();
+ 
+         let mut instance = vec![Vec::new(); INSTANCE_COLUMNS];
++        primary.extend(self.device_c.map(Fp::from));
+         instance[PRIMARY_COLUMN] = primary;
+         instance[SIGHASH_COLUMN] = sighash;
+         instance[BALANCE_COLUMN] = vec![encode_balance(self.value_balance)];

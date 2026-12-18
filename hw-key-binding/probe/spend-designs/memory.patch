@@ -1,0 +1,148 @@
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -1,69 +1,69 @@
+-//! Sizing probe: prove the recovery JoinSplit with Keystone spend-side gates
+-//! added, and report the commitment size, prove and verify times and proof size.
++//! Heap accounting for the key-binding and recovery provers.
++//!
++//! A counting allocator separates the compiled key, which stays live between
++//! proofs, from what one proof allocates on top of it. The process footprint
++//! cannot show that split, since proving reuses memory that key compilation freed.
+ 
+-use std::time::Instant;
+-
+-use halo2_proofs::plonk::hinoki::OpeningProfile;
+-use orchard::circuit::{KeystoneExtra, RecoveryBenchmarkFixture};
+-
+-/// Timed proofs per variant.
+-const RUNS: usize = 5;
+-
+-/// A retuned opening that Hinoki's compact mask accepts at 2^18 packed
+-/// words: a lower first-fold rate, the larger second fold, and more query
+-/// grinding, so fewer values are disclosed.
+-const RETUNED: OpeningProfile<'static> = OpeningProfile {
+-    ladder: "beep-mask-pallas-compact:7-8~14-10",
+-    recursive_k: 4,
+-    query_grinding: 22,
+-    row_log: Some(16),
+-    final_log: 0,
++use std::{
++    alloc::{GlobalAlloc, Layout, System},
++    sync::atomic::{AtomicUsize, Ordering::Relaxed},
+ };
+ 
+-/// Middle value of a sample.
+-fn median(mut v: Vec<f64>) -> f64 {
+-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+-    v[v.len() / 2]
++use orchard::circuit::{KeyBindingBenchmarkFixture, RecoveryBenchmarkFixture};
++
++/// Wraps the system allocator, tracking live heap bytes and their peak.
++struct Counting;
++
++static LIVE: AtomicUsize = AtomicUsize::new(0);
++static PEAK: AtomicUsize = AtomicUsize::new(0);
++
++unsafe impl GlobalAlloc for Counting {
++    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++        let ptr = System.alloc(layout);
++        if !ptr.is_null() {
++            let live = LIVE.fetch_add(layout.size(), Relaxed) + layout.size();
++            PEAK.fetch_max(live, Relaxed);
++        }
++        ptr
++    }
++
++    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
++        System.dealloc(ptr, layout);
++        LIVE.fetch_sub(layout.size(), Relaxed);
++    }
++
++    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
++        let new = System.realloc(ptr, layout, size);
++        if !new.is_null() {
++            if size > layout.size() {
++                let live = LIVE.fetch_add(size - layout.size(), Relaxed) + size - layout.size();
++                PEAK.fetch_max(live, Relaxed);
++            } else {
++                LIVE.fetch_sub(layout.size() - size, Relaxed);
++            }
++        }
++        new
++    }
+ }
+ 
+-/// Prove and verify a few times and print one summary line.
+-fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+-    let (arithmetic, total) = fixture.opening_columns();
+-    let (mut prove, mut verify, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
+-    for i in 0..=RUNS {
+-        let start = Instant::now();
+-        let proof = fixture.prove().expect("prove");
+-        prove.push(start.elapsed().as_secs_f64() * 1e3);
+-        let encoded = proof.to_bytes(); sizes.push(encoded.len() as f64);
+-        let start = Instant::now();
+-        assert!(fixture.decode_and_verify(&encoded));
+-        verify.push(start.elapsed().as_secs_f64() * 1e3);
+-        println!("sample {label} {i} {:.3} {:.3} {}", prove[i], verify[i], encoded.len());
+-    }
+-    let bytes=median(sizes[1..].to_vec());
+-    println!(
+-        "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
+-        fixture.packed_words(),
+-        median(prove[1..].to_vec()),
+-        median(verify[1..].to_vec())
+-    );
+-}
++#[global_allocator]
++static ALLOCATOR: Counting = Counting;
+ 
+ 
+-/// Run sizing variants under a fixed profile and check each serialized proof.
+-fn main(){
+- use KeystoneExtra::*;
+- for name in std::env::var("CASES").unwrap().split(',') {
+- let (extra, profile) = match name {
+- "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
+- "full" => (Full,Some(RETUNED)),
+- "plain" => (Plain,None),
+- "batch" => (Batch,None),
+- "reg" => (RegistryAndCommitment,None),
+- "open" => (Open,None),
+- _ => panic!("unknown"),
+- };
+- let fixture=RecoveryBenchmarkFixture::build_keystone(extra, profile).unwrap();
+- report(name,&fixture);
+- }
++use orchard::circuit::KeystoneExtra;
++use halo2_proofs::plonk::hinoki::OpeningProfile;
++/// Measure live bytes, including the fixture, in each phase. Timings are separate.
++fn main() {
++  for (name,extra) in [("batch", KeystoneExtra::Batch),("full",KeystoneExtra::Full)]{
++     let params = OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~14-10",recursive_k:4, query_grinding:22,row_log:Some(16),final_log:0};
++     let base=LIVE.load(Relaxed); PEAK.store(base,Relaxed);
++     let fix=RecoveryBenchmarkFixture::build_keystone(extra, if name=="full"{Some(params)}else{None}).unwrap();
++     println!("{name} compiled peak {} ready {}",PEAK.load(Relaxed)-base,LIVE.load(Relaxed)-base);
++     PEAK.store(LIVE.load(Relaxed),Relaxed);
++     let proof=fix.prove().unwrap().to_bytes();
++     println!("{name} prove peak {}",PEAK.load(Relaxed)-base);
++     PEAK.store(LIVE.load(Relaxed),Relaxed);
++     assert!(fix.decode_and_verify(&proof));
++     println!("{name} verify peak {}",PEAK.load(Relaxed)-base);
++  }
+ }
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -283,7 +283,11 @@
+             TRANSCRIPT_DOMAIN,
+             Some(instance_shape()),
+             binary,
+-            PROFILE,
++            match std::env::var("BINDING").as_deref(){
++              Ok("small")=>halo2_proofs::plonk::hinoki::OpeningProfile{ladder:"beep-mask-pallas-compact:4-5~8-8",query_grinding:10,..PROFILE},
++              Ok("middle")=>halo2_proofs::plonk::hinoki::OpeningProfile{ladder:"beep-mask-pallas-compact:5-6~10-10",query_grinding:10,..PROFILE},
++              _=>PROFILE,
++            },
+         )?;
+         Ok(Self {
+             key,

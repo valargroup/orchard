@@ -30,11 +30,36 @@ compressions plus a Bonsai key digest) and a depth-32 BLAKE3 registry path.
 The other also adds the Bonsai signature check, ported from
 ledger-bonsai-hinoki at `ebd03c9`. Each variant tries the Recovery
 opening profile, then a retuned one (first-fold rate 2^-7, second fold 4,
-22 bits of query grinding) that discloses fewer masked values. The gates are not bound to field cells,
-so any witness satisfies them, and cost doesn't depend on the values. Output
+22 bits of query grinding) that discloses fewer masked values. The gates are not bound to
+field cells, so any witness satisfies them, and cost doesn't depend on the values. Output
 is in `../data/keystone-spend.txt`.
 
 ```sh
 git apply keystone-spend.patch
 RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --features recovery-circuit --bench keystone_spend
+```
+
+## Spend designs
+
+`spend-designs/` holds three probes for the two spend designs, each applied
+on top of `keystone-spend.patch` and then `originals.patch`, which adds a
+`CASES` selector to the bench.
+
+- `direct.patch` (`CASES=plain`): prove every spend. The JoinSplit takes
+  `ak`, `nk` and `rivk_ext` as witnesses in place of deriving them from `sk`,
+  and checks they open a public `C`. Output in `../data/spend-direct.txt`.
+- `linked.patch` (`CASES=batch`): register once with one-use keys checked
+  outside the proof. The JoinSplit opens a private `C`, proves it sits in a
+  depth-32 registry, and proves a public key digest sits in a depth-8 tree
+  whose root is inside `C`. Output in `../data/spend-linked.txt`.
+- `memory.patch`: heap counts for the in-proof Bonsai variant. Output in
+  `../data/spend-bonsai-memory.txt`.
+
+`../data/opening-profiles-2p18.csv` lists every opening profile
+`Policy::new` accepts at 2^18 packed words.
+
+```sh
+P=hw-key-binding/probe
+git apply $P/keystone-spend.patch $P/spend-designs/originals.patch $P/spend-designs/direct.patch
+CASES=plain RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --locked --features recovery-circuit --bench keystone_spend
 ```

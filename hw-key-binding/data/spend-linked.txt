@@ -1,0 +1,51 @@
+keystone Batch: binary slots 1762747
+separated binary witness arithmetic_bits=3097620 arithmetic_padding=48108 word_addition_bits=754174 binary_only_bits=1008573
+full_bitz completed fp64 synthesis start ns=1797624967604138000
+full_bitz completed fp64 synthesis ns=1797624967621062000
+full_bitz completed fp64 witness ns=1797624967663767000
+full_bitz completed fp64 commit ns=1797624967760090000
+full_bitz completed fp64 Pallas reductions ns=1797624967783097000
+full_bitz completed fp64 bit sumcheck ns=1797624967826826000
+full_bitz completed fp64 opening ns=1797624968090248000
+sample batch 0 486.270 87.309 70730
+full_bitz completed fp64 synthesis start ns=1797624968177741000
+full_bitz completed fp64 synthesis ns=1797624968194523000
+full_bitz completed fp64 witness ns=1797624968236913000
+full_bitz completed fp64 commit ns=1797624968332001000
+full_bitz completed fp64 Pallas reductions ns=1797624968354550000
+full_bitz completed fp64 bit sumcheck ns=1797624968397606000
+full_bitz completed fp64 opening ns=1797624968622305000
+sample batch 1 444.716 87.296 70698
+full_bitz completed fp64 synthesis start ns=1797624968709792000
+full_bitz completed fp64 synthesis ns=1797624968726616000
+full_bitz completed fp64 witness ns=1797624968769238000
+full_bitz completed fp64 commit ns=1797624968864368000
+full_bitz completed fp64 Pallas reductions ns=1797624968886930000
+full_bitz completed fp64 bit sumcheck ns=1797624968929867000
+full_bitz completed fp64 opening ns=1797624969189781000
+sample batch 2 480.146 88.078 70954
+full_bitz completed fp64 synthesis start ns=1797624969278068000
+full_bitz completed fp64 synthesis ns=1797624969294893000
+full_bitz completed fp64 witness ns=1797624969337435000
+full_bitz completed fp64 commit ns=1797624969432723000
+full_bitz completed fp64 Pallas reductions ns=1797624969455390000
+full_bitz completed fp64 bit sumcheck ns=1797624969498736000
+full_bitz completed fp64 opening ns=1797624969739714000
+sample batch 3 461.808 93.168 69866
+full_bitz completed fp64 synthesis start ns=1797624969833068000
+full_bitz completed fp64 synthesis ns=1797624969849968000
+full_bitz completed fp64 witness ns=1797624969892326000
+full_bitz completed fp64 commit ns=1797624969987677000
+full_bitz completed fp64 Pallas reductions ns=1797624970010330000
+full_bitz completed fp64 bit sumcheck ns=1797624970053147000
+full_bitz completed fp64 opening ns=1797624970260361000
+sample batch 4 427.444 86.746 70602
+full_bitz completed fp64 synthesis start ns=1797624970347296000
+full_bitz completed fp64 synthesis ns=1797624970364137000
+full_bitz completed fp64 witness ns=1797624970406605000
+full_bitz completed fp64 commit ns=1797624970501570000
+full_bitz completed fp64 Pallas reductions ns=1797624970523976000
+full_bitz completed fp64 bit sumcheck ns=1797624970566871000
+full_bitz completed fp64 opening ns=1797624970807572000
+sample batch 5 460.416 87.197 70634
+batch: packed_words 65536 columns 48/128 prove 460 ms verify 87 ms proof 70634 B

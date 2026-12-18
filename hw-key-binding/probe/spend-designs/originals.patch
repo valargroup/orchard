@@ -1,0 +1,133 @@
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -29,35 +29,41 @@
+ /// Prove and verify a few times and print one summary line.
+ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+     let (arithmetic, total) = fixture.opening_columns();
+-    let (mut prove, mut verify, mut bytes) = (Vec::new(), Vec::new(), 0);
+-    for _ in 0..RUNS {
++    let (mut prove, mut verify, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
++    for i in 0..=RUNS {
+         let start = Instant::now();
+         let proof = fixture.prove().expect("prove");
+         prove.push(start.elapsed().as_secs_f64() * 1e3);
+-        bytes = proof.to_bytes().len();
++        let encoded = proof.to_bytes(); sizes.push(encoded.len() as f64);
+         let start = Instant::now();
+-        assert!(fixture.verify(&proof));
++        assert!(fixture.decode_and_verify(&encoded));
+         verify.push(start.elapsed().as_secs_f64() * 1e3);
++        println!("sample {label} {i} {:.3} {:.3} {}", prove[i], verify[i], encoded.len());
+     }
++    let bytes=median(sizes[1..].to_vec());
+     println!(
+         "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
+         fixture.packed_words(),
+-        median(prove),
+-        median(verify)
++        median(prove[1..].to_vec()),
++        median(verify[1..].to_vec())
+     );
+ }
+ 
+-fn main() {
+-    report("joinsplit", &RecoveryBenchmarkFixture::build());
+-    for extra in [KeystoneExtra::RegistryAndCommitment, KeystoneExtra::Full] {
+-        for (name, profile) in [("Recovery profile", None), ("retuned 7-8, second fold 4, grinding 22", Some(RETUNED))] {
+-            match RecoveryBenchmarkFixture::build_keystone(extra, profile) {
+-                Ok(fixture) => {
+-                    report(&format!("{extra:?}, {name}"), &fixture);
+-                    break;
+-                }
+-                Err(e) => println!("{extra:?}, {name}: rejected: {e}"),
+-            }
+-        }
+-    }
++
++/// Run sizing variants under a fixed profile and check each serialized proof.
++fn main(){
++ use KeystoneExtra::*;
++ for name in std::env::var("CASES").unwrap().split(',') {
++ let (extra, profile) = match name {
++ "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
++ "full" => (Full,Some(RETUNED)),
++ "plain" => (Plain,None),
++ "batch" => (Batch,None),
++ "reg" => (RegistryAndCommitment,None),
++ "open" => (Open,None),
++ _ => panic!("unknown"),
++ };
++ let fixture=RecoveryBenchmarkFixture::build_keystone(extra, profile).unwrap();
++ report(name,&fixture);
++ }
+ }
+--- a/src/circuit/recovery/proof/keystone_probe.rs
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -22,6 +22,12 @@
+     /// Also check the Bonsai signature on the sighash, as the Ledger
+     /// benchmark's circuit does.
+     Full,
++    /// Price a fresh opening only.
++    Open,
++    /// Price a private path to one of 256 public key hashes.
++    Batch,
++    /// Unmodified JoinSplit.
++    Plain,
+ }
+ 
+ /// Allocate `n` fresh input bits, counting them.
+@@ -33,20 +39,51 @@
+ /// Add the chosen spend-side gates and return how many inputs they allocated.
+ pub(super) fn add(g: &mut BinaryCircuitBuilder, extra: KeystoneExtra) -> Result<usize, &'static str> {
+     let mut count = 0;
++    if matches!(extra, KeystoneExtra::Plain) { return Ok(0); }
+     // The commitment and registry hashes use word additions, as the
+     // JoinSplit's own membership paths do.
+     *g = core::mem::take(g).with_word_additions(0, 4_000);
+ 
+-    let pk = inputs(g, 8 * PUBLIC_KEY_BYTES, &mut count)?;
+-    let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
++    let mut pk = Vec::new();
++    let mut digest_bits = Vec::new();
++    if matches!(extra, KeystoneExtra::Batch) {
++        let mut node: [[BinaryWire;32];8] = {
++            let bits = inputs(g, 256, &mut count)?;
++            array::from_fn(|w| array::from_fn(|b| bits[w*32+b].clone()))
++        };
++        const KEY_DEPTH: usize = 8;
++    for level in 0..KEY_DEPTH {
++        let direction = inputs(g, 1, &mut count)?.remove(0);
++        let sibling = inputs(g, 256, &mut count)?;
++        let mut block: [[BinaryWire; 32]; 16] = array::from_fn(|_| array::from_fn(|_| BinaryWire::default()));
++        for w in 0..8 {
++            for b in 0..32 {
++                let mine = &node[w][b];
++                let theirs = &sibling[w * 32 + b];
++                let swap = g.and(&g.xor(mine, theirs)?, &direction)?;
++                block[w][b] = g.xor(mine, &swap)?;
++                block[w + 8][b] = g.xor(theirs, &swap)?;
++            }
++        }
++        node = derive_key_block(g, &alloc::format!("Device keys, level {level}"), &block)?;
++    }
++
++
++        digest_bits.extend(node.into_iter().flatten());
++    } else if !matches!(extra, KeystoneExtra::Open) {
++        pk = inputs(g, 8 * PUBLIC_KEY_BYTES, &mut count)?;
++        let digest = blake2b(g, b"ZcashBonsaiKeyID", &pk)?;
++        digest_bits.extend(digest.iter().take(4).flatten().cloned());
++    }
+     let r = inputs(g, 256, &mut count)?;
+     let keys = inputs(g, 3 * 256, &mut count)?;
+     let mut message = r;
+     message.extend((0..8).map(|bit| BinaryWire::constant(0xfe_u8 >> bit & 1 != 0)));
+     message.extend(keys);
+-    message.extend(digest.iter().take(4).flatten().cloned());
++    message.extend(digest_bits);
+     let commitment = blake2b(g, b"Zcash_ExpandSeed", &message)?;
+ 
++    if matches!(extra, KeystoneExtra::Open) { return Ok(count); }
+     let bits: Vec<_> = commitment.iter().flatten().cloned().collect();
+     let leaf = array::from_fn(|w| array::from_fn(|b| bits[w * 32 + b].clone()));
+     let mut node = derive_key_block(g, "Zcash Keystone registry leaf v1", &leaf)?;

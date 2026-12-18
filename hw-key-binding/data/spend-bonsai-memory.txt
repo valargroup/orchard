@@ -1,0 +1,24 @@
+keystone Batch: binary slots 1854488
+separated binary witness arithmetic_bits=3180276 arithmetic_padding=30988 word_addition_bits=778899 binary_only_bits=1075589
+batch compiled peak 653192043 ready 150390010
+full_bitz completed fp64 synthesis start ns=1797624837346683000
+full_bitz completed fp64 synthesis ns=1797624837364371000
+full_bitz completed fp64 witness ns=1797624837408082000
+full_bitz completed fp64 commit ns=1797624837501563000
+full_bitz completed fp64 Pallas reductions ns=1797624837524595000
+full_bitz completed fp64 bit sumcheck ns=1797624837568191000
+full_bitz completed fp64 opening ns=1797624837780853000
+batch prove peak 240393716
+batch verify peak 195475458
+keystone Full: binary slots 15585231
+separated binary witness arithmetic_bits=3186549 arithmetic_padding=24715 word_addition_bits=785172 binary_only_bits=14800059
+full compiled peak 2080841894 ready 1555485508
+full_bitz completed fp64 synthesis start ns=1797624868300029000
+full_bitz completed fp64 synthesis ns=1797624868319451000
+full_bitz completed fp64 witness ns=1797624868774244000
+full_bitz completed fp64 commit ns=1797624869621663000
+full_bitz completed fp64 Pallas reductions ns=1797624869647228000
+full_bitz completed fp64 bit sumcheck ns=1797624869703360000
+full_bitz completed fp64 opening ns=1797624871228483000
+full prove peak 2250332830
+full verify peak 2065641996

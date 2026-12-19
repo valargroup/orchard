@@ -1,0 +1,915 @@
+diff --git a/benches/keystone_spend.rs b/benches/keystone_spend.rs
+index 5fd0e593..19fdc265 100644
+--- a/benches/keystone_spend.rs
++++ b/benches/keystone_spend.rs
+@@ -71,6 +71,17 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+ /// Run sizing variants under a fixed profile and check each serialized proof.
+ fn main(){
+  use KeystoneExtra::*;
++ // Experiment: transaction cases of the shared-C probe.
++ if let Ok(cases) = std::env::var("TX_CASES") {
++  for case in cases.split(',') {
++   if case == "one-trip" {
++    println!("tx {case}: {}", RecoveryBenchmarkFixture::one_trip_setup());
++    continue;
++   }
++   println!("tx {case}: {}", RecoveryBenchmarkFixture::shared_c_case(case));
++  }
++  return;
++ }
+  for name in std::env::var("CASES").unwrap().split(',') {
+  let (extra, profile) = match name {
+  "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
+diff --git a/src/circuit/recovery.rs b/src/circuit/recovery.rs
+index 30a95655..3bfc8dfe 100644
+--- a/src/circuit/recovery.rs
++++ b/src/circuit/recovery.rs
+@@ -159,6 +159,13 @@ const WORD_BITS: usize = u64::BITS as usize;
+ const NOTES: usize = 2;
+ /// Fixed fixture blinding for pairing with the binding prover.
+ const TEST_R: [u8;32] = [11;32];
++/// Experiment: the blinding the next synthesized JoinSplit opens `C` with.
++/// A real circuit takes it as a witness. `None` is [`TEST_R`].
++static BLINDING: std::sync::RwLock<Option<[u8; 32]>> = std::sync::RwLock::new(None);
++/// The blinding of the JoinSplit being built or proved.
++fn blinding() -> [u8; 32] {
++    BLINDING.read().unwrap().unwrap_or(TEST_R)
++}
+ /// Fixture digest of the first one-use key. A setup spend's binding proof
+ /// commits to it as `extra`, and its authority output's tag commits to it.
+ const TEST_EXTRA: [u8; 32] = [0x1f; 32];
+@@ -519,15 +526,13 @@ fn derive_keys(
+     let external = reduction.witness_words(&mut layouter, "rivk", external)?;
+     let external =
+         reduction.reduce::<Scalar>(layouter.namespace(|| "canonical rivk"), &external)?;
+-    let extra = reduction.witness_words(&mut layouter, "extra", Value::known(le_words(TEST_EXTRA)))?;
+     let digest = layouter.assign_region(|| "device commitment", |mut region| {
+       let mut hasher = Blake2bHasher::new(hash, &mut region)?;
+-      let r = hasher.assign_preimage(&Value::known(TEST_R).transpose_array())?;
++      let r = hasher.assign_preimage(&Value::known(blinding()).transpose_array())?;
+       let a = hasher.encode_words(ak.iter())?;
+       let n = hasher.encode_words(nk_limbs.iter())?;
+       let e = hasher.encode_words(external.iter())?;
+-      let extra = hasher.encode_words(extra.iter())?;
+-      prf_expand::prf_expand(&mut hasher,&r,TEST_DOMAIN,&[&a,&n,&e,&extra])
++      prf_expand::prf_expand(&mut hasher,&r,TEST_DOMAIN,&[&a,&n,&e])
+     })?;
+     // A setup spend opens the public `C`. A signed spend leaves it free.
+     let public = layouter.assign_region(
+@@ -546,14 +551,12 @@ fn derive_keys(
+                 .collect::<Result<Vec<_>, _>>()
+         },
+     )?;
++    // Experiment: every hardware-wallet JoinSplit opens the public `C`.
++    let _ = mode;
+     for (word, public) in digest.iter().zip(&public) {
+-        let opened =
+-            config
+-                .payment
+-                .mux(layouter.namespace(|| "open C on setup"), mode, word, public)?;
+         layouter.assign_region(
+             || "bind the opened C",
+-            |mut region| region.constrain_equal(opened.cell(), public.cell()),
++            |mut region| region.constrain_equal(word.cell(), public.cell()),
+         )?;
+     }
+     layouter.assign_region(
+@@ -561,7 +564,7 @@ fn derive_keys(
+         |mut region| {
+             // The keys, then `extra`, which a setup spend's authority output
+             // commits to.
+-            let words = ak.iter().chain(nk_limbs.iter()).chain(external.iter()).chain(&extra);
++            let words = ak.iter().chain(nk_limbs.iter()).chain(external.iter());
+             for (i, word) in words.enumerate() {
+                 word.copy_advice(|| "key word", &mut region, config.membership, i)?;
+             }
+diff --git a/src/circuit/recovery/binding.rs b/src/circuit/recovery/binding.rs
+index 5741b32f..bdc2765a 100644
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -159,13 +159,9 @@ impl Circuit<Fp> for KeyBinding {
+                 let ak = hasher.encode_words(ak.iter())?;
+                 let nk = hasher.encode_words(keys.nk.iter())?;
+                 let rivk = hasher.encode_words(keys.external_rivk.iter())?;
+-                let bonsai = hasher.assign_preimage(&self.bonsai_key.transpose_array())?;
+-                prf_expand(
+-                    &mut hasher,
+-                    &blinding,
+-                    BINDING_DOMAIN,
+-                    &[&ak, &nk, &rivk, &bonsai],
+-                )
++                // Experiment: `C` commits to the keys alone.
++                let _ = &self.bonsai_key;
++                prf_expand(&mut hasher, &blinding, BINDING_DOMAIN, &[&ak, &nk, &rivk])
+             },
+         )?;
+         for (row, word) in digest.iter().enumerate() {
+@@ -196,7 +192,7 @@ fn preimages(
+         prf(sk.to_bytes(), ASK_DOMAIN, &[]),
+         prf(sk.to_bytes(), NK_DOMAIN, &[]),
+         prf(sk.to_bytes(), LEGACY_RIVK_DOMAIN, &[]),
+-        prf(blinding, BINDING_DOMAIN, &[&ak, &nk, &rivk, bonsai_key]),
++        prf(blinding, BINDING_DOMAIN, &[&ak, &nk, &rivk]),
+     ]
+ }
+ 
+diff --git a/src/circuit/recovery/proof/binary.rs b/src/circuit/recovery/proof/binary.rs
+index 074d023f..8e507dc7 100644
+--- a/src/circuit/recovery/proof/binary.rs
++++ b/src/circuit/recovery/proof/binary.rs
+@@ -156,7 +156,7 @@ impl Recipe {
+             // the bytes a signed spend's authority output commits to.
+             use super::super::{KEY_BYTES, TEST_X};
+             use super::preimages::FIRST_INPUT_PSI;
+-            let keys = &hash_preimages[0][KEY_BYTES + 1..][..4 * FIELD_BYTES];
++            let keys = &hash_preimages[0][KEY_BYTES + 1..][..3 * FIELD_BYTES];
+             inputs.extend(message_bits(keys));
+             inputs.push(public.signed);
+             inputs.extend(message_bits(&public.pkd));
+diff --git a/src/circuit/recovery/proof/keystone_probe.rs b/src/circuit/recovery/proof/keystone_probe.rs
+index 863b7ffd..2d7e6bb1 100644
+--- a/src/circuit/recovery/proof/keystone_probe.rs
++++ b/src/circuit/recovery/proof/keystone_probe.rs
+@@ -43,7 +43,7 @@ const LIMB_BITS: usize = 64;
+ /// the public key digest, the first input's seed, the boundary, and the bytes
+ /// a signed spend's authority output commits to.
+ pub(super) const NOTE_INPUT_BITS: usize =
+-    (3 + 1 + 1 + 1 + 1) * DIGEST_BITS + super::super::POSITION_BITS + 1;
++    (3 + 1 + 1 + 1) * DIGEST_BITS + super::super::POSITION_BITS + 1;
+ 
+ /// One BLAKE3 block from two 256-bit halves, as sixteen 32-bit words.
+ fn pair(left: &[BinaryWire], right: &[BinaryWire]) -> [[BinaryWire; 32]; 16] {
+@@ -99,7 +99,6 @@ fn add_note(
+     // 44 of 64 columns and added binary slots.
+     *g = core::mem::take(g).with_word_additions(0, 0);
+     let (key_cells, cells) = cells.split_at(3 * FIELD_WORDS);
+-    let (extra_cells, cells) = cells.split_at(FIELD_WORDS);
+     let (pkd_cells, cells) = cells.split_at(FIELD_WORDS);
+     let (input_seed, cells) = cells.split_at(FIELD_WORDS);
+     let ([boundary_cell, borrow_cell, mode_cell], output_seed) = cells.split_at(3) else {
+@@ -111,8 +110,6 @@ fn add_note(
+     let inner = derive_key_block(g, KD_INNER_CONTEXT, &pair(&keys[..DIGEST_BITS], &keys[DIGEST_BITS..2 * DIGEST_BITS]))?;
+     let kd = derive_key_block(g, KD_CONTEXT, &pair(inner.as_flattened(), &keys[2 * DIGEST_BITS..]))?;
+ 
+-    let extra = inputs(g, DIGEST_BITS, count)?;
+-    bind_limbs(g, extra_cells, &extra)?;
+     let signed = inputs(g, 1, count)?.remove(0);
+     g.bind(*mode_cell, core::slice::from_ref(&signed))?;
+     let pkd = inputs(g, DIGEST_BITS, count)?;
+@@ -140,8 +137,8 @@ fn add_note(
+     let below = g.and(&borrow, &signed)?;
+     g.bind(*borrow_cell, &[below])?;
+ 
+-    let free = inputs(g, DIGEST_BITS, count)?;
+-    let x = choose(g, &signed, &extra, &free)?;
++    // Experiment: the output's tag is over `kd` and free bytes in both modes.
++    let x = inputs(g, DIGEST_BITS, count)?;
+     let tag = derive_key_block(g, TAG_CONTEXT, &pair(kd.as_flattened(), &x))?;
+     bind_limbs(g, output_seed, tag.as_flattened())
+ }
+diff --git a/src/circuit/recovery/proof/layout.rs b/src/circuit/recovery/proof/layout.rs
+index 503e5812..a958eb72 100644
+--- a/src/circuit/recovery/proof/layout.rs
++++ b/src/circuit/recovery/proof/layout.rs
+@@ -21,7 +21,7 @@ use super::preimages;
+ /// Three key encodings, `extra`, the public key digest, and the seeds of the
+ /// first input and the authority output, as 64-bit words, plus the boundary,
+ /// the borrow of its comparison and the mode bit.
+-pub(super) const TAG_CELLS: usize = (3 + 1 + 1 + 1 + 1) * super::super::FIELD_WORDS + 3;
++pub(super) const TAG_CELLS: usize = (3 + 1 + 1 + 1) * super::super::FIELD_WORDS + 3;
+ /// Each membership leaf hashes the commitment and rho.
+ pub(super) const LEAF_FIELDS: usize = 2;
+ 
+diff --git a/src/circuit/recovery/proof/preimages.rs b/src/circuit/recovery/proof/preimages.rs
+index 9642512d..39681b4b 100644
+--- a/src/circuit/recovery/proof/preimages.rs
++++ b/src/circuit/recovery/proof/preimages.rs
+@@ -41,7 +41,7 @@ const PSI_PREIMAGE_BYTES: usize = KEY_PREIMAGE_BYTES + FIELD_BYTES;
+ /// The exact call lengths, in synthesis order, independent of witness values.
+ pub(super) fn lengths() -> [usize; CALLS] {
+     let mut lengths = [KEY_PREIMAGE_BYTES; CALLS];
+-    lengths[0] = KEY_PREIMAGE_BYTES + 4 * FIELD_BYTES;
++    lengths[0] = KEY_PREIMAGE_BYTES + 3 * FIELD_BYTES;
+     lengths[SHARED_KEY_CALLS - 1] = INTERNAL_PREIMAGE_BYTES;
+     for note in lengths[SHARED_KEY_CALLS..].chunks_exact_mut(CALLS_PER_NOTE) {
+         note[0] = PSI_PREIMAGE_BYTES;
+@@ -65,7 +65,7 @@ pub(super) fn capture<const BINARY_BLAKE2B: bool>(
+ 
+     let [ak,nk,external_rivk] = known(circuit.fvk)?;
+     let mut preimages = Vec::with_capacity(CALLS);
+-    preimages.push(prf(&super::super::TEST_R,super::super::TEST_DOMAIN,&[&ak,&nk,&external_rivk,&super::super::TEST_EXTRA]));
++    preimages.push(prf(&super::super::blinding(),super::super::TEST_DOMAIN,&[&ak,&nk,&external_rivk]));
+     preimages.push(prf(&external_rivk, INTERNAL_RIVK_DOMAIN, &[&ak, &nk]));
+ 
+     for (index, (input, output)) in circuit.inputs.iter().zip(&circuit.outputs).enumerate() {
+diff --git a/src/circuit/recovery/testing.rs b/src/circuit/recovery/testing.rs
+index 7f42627d..0325bc6f 100644
+--- a/src/circuit/recovery/testing.rs
++++ b/src/circuit/recovery/testing.rs
+@@ -143,6 +143,9 @@ enum Mode {
+ #[derive(Clone)]
+ struct HwJoinSplit {
+     mode: Mode,
++    /// Experiment: the commitment to the keys that every hardware-wallet
++    /// JoinSplit opens, in either mode.
++    c: [u64; super::C_WORDS],
+     anchor: RecoveryAnchor,
+     nullifiers: [Nullifier; NOTES],
+     commitments: [ExtractedNoteCommitment; NOTES],
+@@ -153,13 +156,14 @@ struct HwJoinSplit {
+ }
+ 
+ impl HwJoinSplit {
+-    /// `SigHash` of a transaction that holds this JoinSplit and nothing else:
+-    /// the transaction digest over the JoinSplits digest alone.
++    /// `SigHash` of a transaction that holds this JoinSplit and nothing else.
+     fn sighash(&self) -> [u8; SIGHASH_BYTES] {
+-        let mut effecting = blake2b_simd::Params::new()
+-            .hash_length(SIGHASH_BYTES)
+-            .personal(JOINSPLITS_PERSONALIZATION)
+-            .to_state();
++        transaction_sighash(core::slice::from_ref(self))
++    }
++
++    /// Absorb this JoinSplit's effecting data: its kind, nullifiers,
++    /// commitments, balance, `C`, and a signed spend's Bonsai key.
++    fn absorb(&self, effecting: &mut blake2b_simd::State) {
+         effecting.update(&[match self.mode {
+             Mode::Setup(_) => KIND_SETUP,
+             Mode::Signed(_) => KIND_SIGNED,
+@@ -172,51 +176,41 @@ impl HwJoinSplit {
+         }
+         let balance = i64::try_from(self.value_balance).expect("the balance fits");
+         effecting.update(&balance.to_le_bytes());
+-        match &self.mode {
+-            Mode::Setup(c) => {
+-                for word in c {
+-                    effecting.update(&word.to_le_bytes());
+-                }
+-            }
+-            Mode::Signed(key) => {
+-                effecting.update(key);
+-            }
++        for word in self.c {
++            effecting.update(&word.to_le_bytes());
++        }
++        if let Mode::Signed(key) = &self.mode {
++            effecting.update(key);
+         }
+-        let mut personalization = [0; 16];
+-        let (prefix, branch) = personalization.split_at_mut(TXID_PERSONALIZATION_PREFIX.len());
+-        prefix.copy_from_slice(TXID_PERSONALIZATION_PREFIX);
+-        branch.copy_from_slice(&FIXTURE_BRANCH_ID.to_le_bytes());
+-        blake2b_simd::Params::new()
+-            .hash_length(SIGHASH_BYTES)
+-            .personal(&personalization)
+-            .hash(effecting.finalize().as_bytes())
+-            .as_bytes()
+-            .try_into()
+-            .unwrap()
+     }
+ 
+     /// The public inputs a node builds for the proof. It computes `SigHash`
+     /// and the key digest, supplies the boundary, and sets each input that
+     /// the mode doesn't read to zero.
+     fn instance(&self) -> Instance {
+-        let (device_c, pkd, boundary, signed) = match &self.mode {
+-            Mode::Setup(c) => (*c, [0; super::FIELD_WORDS], 0, false),
++        self.instance_for(self.sighash())
++    }
++
++    /// The public inputs a node builds for the proof when the transaction's
++    /// `SigHash` is `sighash`.
++    fn instance_for(&self, sighash: [u8; SIGHASH_BYTES]) -> Instance {
++        let (pkd, boundary, signed) = match &self.mode {
++            Mode::Setup(_) => ([0; super::FIELD_WORDS], 0, false),
+             Mode::Signed(key) => (
+-                NO_C,
+                 halo2_gadgets::utilities::reduction::le_words(bonsai_key_digest(key)),
+                 TEST_BOUNDARY,
+                 true,
+             ),
+         };
+         Instance {
+-            device_c,
++            device_c: self.c,
+             pkd,
+             boundary,
+             signed,
+             anchor: self.anchor,
+             nullifiers: self.nullifiers,
+             commitments: self.commitments,
+-            sighash: self.sighash(),
++            sighash,
+             value_balance: self.value_balance,
+         }
+     }
+@@ -239,6 +233,29 @@ impl HwJoinSplit {
+     }
+ }
+ 
++/// `SigHash` of a transaction that holds `joinsplits` and nothing else: the
++/// transaction digest over the JoinSplits digest alone.
++fn transaction_sighash(joinsplits: &[HwJoinSplit]) -> [u8; SIGHASH_BYTES] {
++    let mut effecting = blake2b_simd::Params::new()
++        .hash_length(SIGHASH_BYTES)
++        .personal(JOINSPLITS_PERSONALIZATION)
++        .to_state();
++    for joinsplit in joinsplits {
++        joinsplit.absorb(&mut effecting);
++    }
++    let mut personalization = [0; 16];
++    let (prefix, branch) = personalization.split_at_mut(TXID_PERSONALIZATION_PREFIX.len());
++    prefix.copy_from_slice(TXID_PERSONALIZATION_PREFIX);
++    branch.copy_from_slice(&FIXTURE_BRANCH_ID.to_le_bytes());
++    blake2b_simd::Params::new()
++        .hash_length(SIGHASH_BYTES)
++        .personal(&personalization)
++        .hash(effecting.finalize().as_bytes())
++        .as_bytes()
++        .try_into()
++        .unwrap()
++}
++
+ /// The spend of the pinned proof, with an input under each address scope,
+ /// and what [`spend_with_output_rho`] returns with it.
+ fn spend_fixture() -> (IronwoodJoinSplit, HwJoinSplit, Option<super::binding::BindingKey>) {
+@@ -297,6 +314,91 @@ fn spend_with_output_rho(
+     value_balance: ValueSum,
+     rho_from: [usize; NOTES],
+ ) -> (IronwoodJoinSplit, HwJoinSplit, Option<super::binding::BindingKey>) {
++    let built = build_join_split(inputs, outputs, value_balance, rho_from, Shape::default());
++    let broken = std::env::var("NOTE_BREAK").unwrap_or_default();
++    let mut spend = built.spend.clone();
++    let mut signer = bonsai_key(FIXTURE_BONSAI_SECRET);
++    let signed = matches!(spend.mode, Mode::Signed(_));
++    if signed && broken == "key" {
++        signer = bonsai_key(OTHER_BONSAI_SECRET);
++        spend.mode = Mode::Signed(signer.public_key());
++    }
++    // The transaction whose `SigHash` the device proves or signs over.
++    let mut message = spend.clone();
++    if broken == "message" {
++        message.commitments.reverse();
++    }
++    let binding = if signed {
++        let signature = signer.sign(&message.sighash(), SIGNED_SPEND_CONTEXT);
++        spend.authorization = signature.expect("the context is short").to_vec();
++        None
++    } else {
++        let blinding = if broken == "binding" {
++            OTHER_R
++        } else {
++            super::TEST_R
++        };
++        let (proof, key) = super::binding::device_proof(
++            built.sk.clone(),
++            super::TEST_EXTRA,
++            blinding,
++            message.sighash(),
++        );
++        spend.authorization = proof;
++        Some(key)
++    };
++    (built.circuit, spend, binding)
++}
++
++/// What a transaction probe varies about one JoinSplit.
++#[derive(Clone, Copy)]
++struct Shape {
++    /// Whether it is a signed spend. `None` reads `NOTE_MODE`.
++    signed: Option<bool>,
++    /// Which pair of drawn notes it spends, so the JoinSplits of one
++    /// transaction spend different notes.
++    slot: usize,
++    /// Whether another wallet's keys spend it.
++    foreign: bool,
++    /// The blinding of its `C`.
++    blinding: [u8; super::KEY_BYTES],
++    /// A `C` to carry in place of the commitment to its own keys.
++    claimed: Option<[u64; super::C_WORDS]>,
++}
++
++impl Default for Shape {
++    fn default() -> Self {
++        Self {
++            signed: None,
++            slot: 0,
++            foreign: false,
++            blinding: super::TEST_R,
++            claimed: None,
++        }
++    }
++}
++
++/// A JoinSplit before the device approves its transaction.
++struct Built {
++    circuit: IronwoodJoinSplit,
++    /// The JoinSplit as a transaction carries it, with no authorization yet.
++    spend: HwJoinSplit,
++    /// The spending key, which only the device holds.
++    sk: crate::keys::SpendingKey,
++    /// The blinding that the circuit opens `C` with.
++    blinding: [u8; super::KEY_BYTES],
++    /// The first output, which is an authority note.
++    first_output: Note,
++}
++
++/// Build the join-split of [`fixture_with_output_rho`] in the given shape.
++fn build_join_split(
++    inputs: [u64; NOTES],
++    outputs: [u64; NOTES],
++    value_balance: ValueSum,
++    rho_from: [usize; NOTES],
++    shape: Shape,
++) -> Built {
+     let mut runner = TestRunner::deterministic();
+     let base = |runner: &mut TestRunner, amount| {
+         arb_spendable_note(NoteValue::from_raw(amount), NoteVersion::V3)
+@@ -304,8 +406,15 @@ fn spend_with_output_rho(
+             .unwrap()
+             .current()
+     };
+-    let (sk, first, _, _) = base(&mut runner, inputs[0]);
+-    let (_, second, _, _) = base(&mut runner, inputs[1]);
++    // The first draw's key is the wallet's. A foreign JoinSplit spends with
++    // the second draw's key. Each slot spends its own pair of drawn notes.
++    let (wallet_sk, mut first, _, _) = base(&mut runner, inputs[0]);
++    let (other_sk, mut second, _, _) = base(&mut runner, inputs[1]);
++    let sk = if shape.foreign { other_sk } else { wallet_sk };
++    for _ in 0..shape.slot {
++        first = base(&mut runner, inputs[0]).1;
++        second = base(&mut runner, inputs[1]).1;
++    }
+     let fvk = FullViewingKey::from(&sk);
+     // Key-in-note probe: authority seeds are tags of the spending keys.
+     // `NOTE_MODE=setup` builds a setup spend: an ordinary first input below
+@@ -332,11 +441,11 @@ fn spend_with_output_rho(
+     // for a `C` under another blinding key. With `key` a signed spend
+     // attaches another key, which signs it correctly, while the note still
+     // carries the device's.
+-    let signed = match std::env::var("NOTE_MODE").as_deref() {
++    let signed = shape.signed.unwrap_or_else(|| match std::env::var("NOTE_MODE").as_deref() {
+         Ok("setup") => false,
+         Ok("signed") | Err(_) => true,
+         Ok(other) => panic!("unknown NOTE_MODE {other}"),
+-    };
++    });
+     let broken = std::env::var("NOTE_BREAK").unwrap_or_default();
+     let mut keys: [[u8; 32]; 3] = fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap();
+     let key_break = ["ak", "nk"].iter().position(|site| broken == *site);
+@@ -449,13 +558,8 @@ fn spend_with_output_rho(
+         let (_, note, _, _) = base(&mut runner, outputs[index]);
+         let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
+         let seed = if index == AUTHORITY_OUTPUT {
+-            // A setup spend's tag commits to the binding proof's `extra`.
+-            let x = if signed || broken == "extra" {
+-                &super::TEST_X
+-            } else {
+-                &super::TEST_EXTRA
+-            };
+-            RandomSeed::from_bytes(tag("output0", x), &rho).unwrap()
++            // Experiment: the tag commits to free bytes in both modes.
++            RandomSeed::from_bytes(tag("output0", &super::TEST_X), &rho).unwrap()
+         } else {
+             RandomSeed::from_bytes(*note.rseed().as_bytes(), &rho).unwrap()
+         };
+@@ -472,18 +576,20 @@ fn spend_with_output_rho(
+             rseed: Value::known(*note.rseed()),
+         }
+     });
+-    let mut spend = HwJoinSplit {
++    let c = if broken == "c" {
++        NO_C
++    } else {
++        shape.claimed.unwrap_or_else(|| {
++            super::binding::commitment_words(&sk, &super::TEST_EXTRA, &shape.blinding)
++        })
++    };
++    let spend = HwJoinSplit {
+         mode: if signed {
+             Mode::Signed(bonsai.public_key())
+-        } else if broken == "c" {
+-            Mode::Setup(NO_C)
+         } else {
+-            Mode::Setup(super::binding::commitment_words(
+-                &sk,
+-                &super::TEST_EXTRA,
+-                &super::TEST_R,
+-            ))
++            Mode::Setup(c)
+         },
++        c,
+         anchor: tree.anchor(),
+         nullifiers,
+         commitments: core::array::from_fn(|index| {
+@@ -496,41 +602,18 @@ fn spend_with_output_rho(
+         value_balance,
+         authorization: Vec::new(),
+     };
+-    let mut signer = bonsai;
+-    if signed && broken == "key" {
+-        signer = bonsai_key(OTHER_BONSAI_SECRET);
+-        spend.mode = Mode::Signed(signer.public_key());
+-    }
+-    // The transaction whose `SigHash` the device proves or signs over.
+-    let mut message = spend.clone();
+-    if broken == "message" {
+-        message.commitments.reverse();
+-    }
+-    let binding = if signed {
+-        let signature = signer.sign(&message.sighash(), SIGNED_SPEND_CONTEXT);
+-        spend.authorization = signature.expect("the context is short").to_vec();
+-        None
+-    } else {
+-        let blinding = if broken == "binding" {
+-            OTHER_R
+-        } else {
+-            super::TEST_R
+-        };
+-        let (proof, key) = super::binding::device_proof(
+-            sk.clone(),
+-            super::TEST_EXTRA,
+-            blinding,
+-            message.sighash(),
+-        );
+-        spend.authorization = proof;
+-        Some(key)
+-    };
+     let circuit = IronwoodJoinSplit {
+         fvk: Value::known(keys),
+         inputs: input_notes,
+         outputs: output_notes,
+     };
+-    (circuit, spend, binding)
++    Built {
++        circuit,
++        spend,
++        sk,
++        blinding: shape.blinding,
++        first_output: notes_out[AUTHORITY_OUTPUT],
++    }
+ }
+ 
+ /// The public input columns a node builds for `spend`.
+@@ -661,11 +744,9 @@ impl RecoveryBenchmarkFixture {
+         let mut other_mode = self.spend.clone();
+         let mut rekeyed = self.spend.clone();
+         match &self.spend.mode {
+-            Mode::Setup(c) => {
++            Mode::Setup(_) => {
+                 other_mode.mode = Mode::Signed(bonsai_key(FIXTURE_BONSAI_SECRET).public_key());
+-                let mut c = *c;
+-                c[0] ^= 1;
+-                rekeyed.mode = Mode::Setup(c);
++                rekeyed.c[0] ^= 1;
+             }
+             Mode::Signed(_) => {
+                 other_mode.mode = Mode::Setup(NO_C);
+@@ -753,6 +834,346 @@ impl RecoveryBenchmarkFixture {
+     }
+ }
+ 
++/// A JoinSplit ready to prove, with what the device needs to approve it.
++struct Ready {
++    circuit: IronwoodJoinSplit<true>,
++    paths: [RecoveryPath; NOTES],
++    spend: HwJoinSplit,
++    sk: crate::keys::SpendingKey,
++    blinding: [u8; super::KEY_BYTES],
++    first_output: Note,
++}
++
++impl Ready {
++    /// Build the fixture's JoinSplit in `shape`.
++    fn new(shape: Shape) -> Self {
++        let rho_from = core::array::from_fn(|index| index);
++        let balance = ValueSum::from_raw(FIXTURE_BALANCE);
++        let built = build_join_split(FIXTURE_INPUTS, FIXTURE_OUTPUTS, balance, rho_from, shape);
++        let circuit = built.circuit.with_blake2b::<true>();
++        let paths = paths(&circuit).expect("membership witness");
++        Self {
++            circuit,
++            paths,
++            spend: built.spend,
++            sk: built.sk,
++            blinding: built.blinding,
++            first_output: built.first_output,
++        }
++    }
++
++    /// The phone's proof for a transaction whose `SigHash` is `sighash`.
++    fn prove(&self, key: &RecoveryKey, sighash: [u8; SIGHASH_BYTES]) -> Result<HinokiProof, String> {
++        *super::BLINDING.write().unwrap() = Some(self.blinding);
++        let instances: [Vec<Fp>; INSTANCE_COLUMNS] = self
++            .spend
++            .instance_for(sighash)
++            .to_halo2_instance()
++            .try_into()
++            .expect("recovery instance columns");
++        key.prove_with_paths(
++            &self.circuit,
++            &instances.each_ref().map(Vec::as_slice),
++            &self.paths,
++        )
++    }
++}
++
++/// Experiment: a node's check of a transaction of hardware-wallet JoinSplits
++/// when approvals count per `C`. A signed spend carries its own signature
++/// over `SigHash`. A setup-mode JoinSplit needs something in the transaction
++/// that approves its `C`: a binding proof for that `C` and `SigHash`, or a
++/// signed spend that carries the same `C`. No nullifier repeats.
++fn node_check_transaction(
++    key: &RecoveryKey,
++    binding: Option<&super::binding::BindingKey>,
++    joinsplits: &[HwJoinSplit],
++    proofs: &[HinokiProof],
++) -> Result<(), &'static str> {
++    let sighash = transaction_sighash(joinsplits);
++    let mut seen = alloc::collections::BTreeSet::new();
++    for nullifier in joinsplits.iter().flat_map(|joinsplit| joinsplit.nullifiers) {
++        if !seen.insert(nullifier.to_bytes()) {
++            return Err("a nullifier repeats");
++        }
++    }
++    let approves = |joinsplit: &HwJoinSplit| match &joinsplit.mode {
++        Mode::Signed(key) => zpq_blake2_160::verify(
++            key,
++            &sighash,
++            SIGNED_SPEND_CONTEXT,
++            &joinsplit.authorization,
++        ),
++        Mode::Setup(_) => {
++            !joinsplit.authorization.is_empty()
++                && binding.is_some_and(|key| {
++                    key.verify_for(joinsplit.c, &sighash, &joinsplit.authorization)
++                })
++        }
++    };
++    for (joinsplit, proof) in joinsplits.iter().zip(proofs) {
++        match joinsplit.mode {
++            Mode::Signed(_) if !approves(joinsplit) => {
++                return Err("the attached key didn't sign SigHash");
++            }
++            Mode::Setup(_)
++                if !joinsplits
++                    .iter()
++                    .any(|other| other.c == joinsplit.c && approves(other)) =>
++            {
++                return Err("nothing in the transaction approves this C");
++            }
++            _ => {}
++        }
++        let instances: [Vec<Fp>; INSTANCE_COLUMNS] = joinsplit
++            .instance_for(sighash)
++            .to_halo2_instance()
++            .try_into()
++            .expect("recovery instance columns");
++        if !key.verify_instances(&instances, proof) {
++            return Err("a proof fails for the public inputs a node builds");
++        }
++    }
++    Ok(())
++}
++
++/// Experiment: the device's single step of a setup transaction. The request
++/// has no `C` and no first-output commitments. From `sk` alone the device
++/// picks `blinding`, derives `C`, computes each first output's commitment
++/// from the address, value and `rho` it is shown, fills both in, computes
++/// `SigHash` and proves over it. Nothing it reads depends on what it returns.
++fn device_setup_step(
++    sk: &crate::keys::SpendingKey,
++    blinding: [u8; super::KEY_BYTES],
++    request: &mut [HwJoinSplit],
++    first_outputs: &[(crate::Address, NoteValue, Rho)],
++) -> (Vec<u8>, super::binding::BindingKey) {
++    let c = super::binding::commitment_words(sk, &super::TEST_EXTRA, &blinding);
++    let keys: [[u8; 32]; 3] = FullViewingKey::from(sk)
++        .to_bytes()
++        .as_chunks::<32>()
++        .0
++        .try_into()
++        .unwrap();
++    let kd = super::key_digest(&keys);
++    for (joinsplit, &(recipient, value, rho)) in request.iter_mut().zip(first_outputs) {
++        // `TEST_X` stands for the digest of the next key, which the device derives.
++        let seed = RandomSeed::from_bytes(super::note_tag(&kd, &super::TEST_X), &rho).unwrap();
++        let note = Note::from_parts(recipient, value, rho, seed, NoteVersion::V3).unwrap();
++        joinsplit.commitments[AUTHORITY_OUTPUT] = authority_cmx(&note);
++        joinsplit.c = c;
++        joinsplit.mode = Mode::Setup(c);
++    }
++    super::binding::device_proof(
++        sk.clone(),
++        super::TEST_EXTRA,
++        blinding,
++        transaction_sighash(request),
++    )
++}
++
++impl RecoveryBenchmarkFixture {
++    /// Experiment: a setup transaction of two JoinSplits in one trip. The
++    /// phone sends the transaction without `C` and without the first
++    /// outputs' commitments, the device runs [`device_setup_step`], and the
++    /// phone makes both JoinSplit proofs last.
++    pub fn one_trip_setup() -> String {
++        let shape = |slot| Shape {
++            signed: Some(false),
++            slot,
++            ..Shape::default()
++        };
++        let ready = [Ready::new(shape(0)), Ready::new(shape(1))];
++        // The phone's request: no `C`, and a wrong first-output commitment.
++        let mut transaction: Vec<HwJoinSplit> = ready
++            .iter()
++            .map(|ready| {
++                let mut spend = ready.spend.clone();
++                spend.c = NO_C;
++                spend.mode = Mode::Setup(NO_C);
++                spend.commitments[AUTHORITY_OUTPUT] = spend.commitments[NOTES - 1 - AUTHORITY_OUTPUT];
++                spend
++            })
++            .collect();
++        let first_outputs: Vec<_> = ready
++            .iter()
++            .map(|ready| {
++                let note = &ready.first_output;
++                (note.recipient(), note.value(), note.rho())
++            })
++            .collect();
++        let (proof, binding) =
++            device_setup_step(&ready[0].sk, ready[0].blinding, &mut transaction, &first_outputs);
++        transaction[0].authorization = proof;
++        // The device's values are the ones the phone's witnesses open.
++        for (filled, ready) in transaction.iter().zip(&ready) {
++            assert_eq!(filled.c, ready.spend.c);
++            assert!(filled.commitments == ready.spend.commitments);
++        }
++        // The phone proves last, over the `SigHash` the device proved over.
++        let key = RecoveryKey::compile_keystone(
++            &ready[0].circuit,
++            KeystoneExtra::Note,
++            super::proof::PROFILE,
++        )
++        .expect("compile the hardware-wallet JoinSplit");
++        let sighash = transaction_sighash(&transaction);
++        let mut proofs = Vec::new();
++        for (index, ready) in ready.iter().enumerate() {
++            match ready.prove(&key, sighash) {
++                Ok(proof) => proofs.push(proof),
++                Err(error) => return alloc::format!("JoinSplit {index} fails to prove: {error}"),
++            }
++        }
++        match node_check_transaction(&key, Some(&binding), &transaction, &proofs) {
++            Ok(()) => alloc::format!("node accepts {} JoinSplits", transaction.len()),
++            Err(error) => alloc::format!("node rejects: {error}"),
++        }
++    }
++
++    /// Experiment: run one transaction case of the shared-`C` probe and say
++    /// what happened. The lead is a signed spend, or a setup spend with a
++    /// binding proof when the case starts with `setup`. The follower is a
++    /// setup-mode JoinSplit with no approval of its own.
++    pub fn shared_c_case(case: &str) -> String {
++        let lead_signed = !case.starts_with("setup");
++        let lead = Shape {
++            signed: Some(lead_signed),
++            ..Shape::default()
++        };
++        let follower = Shape {
++            signed: Some(false),
++            slot: 1,
++            ..Shape::default()
++        };
++        let wallet_c = Ready::new(follower).spend.c;
++        // Every case runs with either lead: `setup-<case>` or `signed-<case>`.
++        let kind = case
++            .strip_prefix("setup-")
++            .or_else(|| case.strip_prefix("signed-"))
++            .unwrap_or(case);
++        // What the device approved, and what the node is shown.
++        let (approved, shown): (Vec<Ready>, Vec<Ready>) = match kind {
++            // The device approves both, and the node sees both.
++            "follower" | "binding-other-c" => (
++                vec![Ready::new(lead), Ready::new(follower)],
++                vec![Ready::new(lead), Ready::new(follower)],
++            ),
++            // A follower with no lead.
++            "follower-alone" => (vec![], vec![Ready::new(follower)]),
++            // The follower's `C` uses another blinding than the lead's.
++            "other-c" => {
++                let other = Shape { blinding: OTHER_R, ..follower };
++                (
++                    vec![Ready::new(lead), Ready::new(other)],
++                    vec![Ready::new(lead), Ready::new(other)],
++                )
++            }
++            // The phone adds a follower after the device signed.
++            "added-later" => (
++                vec![Ready::new(lead)],
++                vec![Ready::new(lead), Ready::new(follower)],
++            ),
++            // The phone swaps the follower for one that spends other notes.
++            "swapped-follower" => {
++                let swapped = Shape { slot: 2, ..follower };
++                (
++                    vec![Ready::new(lead), Ready::new(follower)],
++                    vec![Ready::new(lead), Ready::new(swapped)],
++                )
++            }
++            // A follower under another wallet's keys claims the lead's `C`.
++            "other-keys" => {
++                let thief = Shape { foreign: true, claimed: Some(wallet_c), ..follower };
++                (
++                    vec![Ready::new(lead), Ready::new(thief)],
++                    vec![Ready::new(lead), Ready::new(thief)],
++                )
++            }
++            // Another wallet's signed spend leads, with its own `C`, and the
++            // follower spends this wallet's notes.
++            "foreign-lead" => {
++                let foreign = Shape { foreign: true, ..lead };
++                (
++                    vec![Ready::new(foreign), Ready::new(follower)],
++                    vec![Ready::new(foreign), Ready::new(follower)],
++                )
++            }
++            // A follower under this wallet's keys claims the `C` of another
++            // wallet's lead.
++            "claims-foreign-c" => {
++                let foreign = Shape { foreign: true, ..lead };
++                let foreign_c = Ready::new(foreign).spend.c;
++                let claimant = Shape { claimed: Some(foreign_c), ..follower };
++                (
++                    vec![Ready::new(foreign), Ready::new(claimant)],
++                    vec![Ready::new(foreign), Ready::new(claimant)],
++                )
++            }
++            // The same, with the foreign lead claiming this wallet's `C`.
++            "foreign-lead-claims" => {
++                let foreign = Shape { foreign: true, claimed: Some(wallet_c), ..lead };
++                (
++                    vec![Ready::new(foreign), Ready::new(follower)],
++                    vec![Ready::new(foreign), Ready::new(follower)],
++                )
++            }
++            other => panic!("unknown shared-C case {other}"),
++        };
++        let key = RecoveryKey::compile_keystone(
++            &shown[0].circuit,
++            KeystoneExtra::Note,
++            super::proof::PROFILE,
++        )
++        .expect("compile the hardware-wallet JoinSplit");
++
++        // The device approves the transaction it was shown: the lead signs
++        // its `SigHash`, or a setup lead proves over it.
++        let mut shown_spends: Vec<HwJoinSplit> =
++            shown.iter().map(|ready| ready.spend.clone()).collect();
++        let mut binding = None;
++        if let Some(device_lead) = approved.first() {
++            let approved_spends: Vec<HwJoinSplit> =
++                approved.iter().map(|ready| ready.spend.clone()).collect();
++            let message = transaction_sighash(&approved_spends);
++            if lead_signed {
++                shown_spends[0].authorization = bonsai_key(FIXTURE_BONSAI_SECRET)
++                    .sign(&message, SIGNED_SPEND_CONTEXT)
++                    .expect("the context is short")
++                    .to_vec();
++            } else {
++                let blinding = if kind == "binding-other-c" {
++                    OTHER_R
++                } else {
++                    device_lead.blinding
++                };
++                let (proof, key) = super::binding::device_proof(
++                    device_lead.sk.clone(),
++                    super::TEST_EXTRA,
++                    blinding,
++                    message,
++                );
++                shown_spends[0].authorization = proof;
++                binding = Some(key);
++            }
++        }
++
++        // The phone proves every JoinSplit for the transaction the node sees.
++        let sighash = transaction_sighash(&shown_spends);
++        let mut proofs = Vec::new();
++        for (index, ready) in shown.iter().enumerate() {
++            match ready.prove(&key, sighash) {
++                Ok(proof) => proofs.push(proof),
++                Err(error) => return alloc::format!("JoinSplit {index} fails to prove: {error}"),
++            }
++        }
++        match node_check_transaction(&key, binding.as_ref(), &shown_spends, &proofs) {
++            Ok(()) => alloc::format!("node accepts {} JoinSplits", shown_spends.len()),
++            Err(error) => alloc::format!("node rejects: {error}"),
++        }
++    }
++}
++
+ #[test]
+ fn recovery_binds_public_inputs() {
+     use ff::Field;

@@ -111,6 +111,19 @@ adds a `CASES` selector to the bench.
   for an attached key whose digest isn't the one the note carries. On a
   setup spend: `message` for a binding proof whose message is another
   transaction's `SigHash`, and `binding` for a binding proof for another `C`.
+- `shared-c.patch` (applied on top of `note.patch`): one approval per `C`,
+  an experiment and not the proposed design. `C` commits to the keys only,
+  so `extra` is gone from the JoinSplit and the binding circuit. Every
+  hardware-wallet JoinSplit opens `C` in both modes, and `SigHash` covers
+  every JoinSplit of the transaction and each one's `C`. A node accepts a
+  setup-mode JoinSplit when its transaction holds a binding proof for its
+  `C` and `SigHash`, or a signed spend that opens the same `C`. `CASES=note`
+  still runs the one-JoinSplit cases. `TX_CASES=<case,...>` builds
+  transactions of two JoinSplits: `setup-<case>` under a setup lead and
+  `signed-<case>` under a signed lead, plus `setup-binding-other-c` and
+  `one-trip`. The probe has no blocks, so it doesn't test the rule the
+  variant needs, that a JoinSplit's anchor is an earlier block's root.
+  Output in `../data/spend-shared-c.txt`.
 - `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
   in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
   folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M

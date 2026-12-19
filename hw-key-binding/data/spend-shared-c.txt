@@ -1,0 +1,107 @@
+One approval per C spend probe, 2026-12-19.
+
+shared-c.patch applied on keystone-spend.patch, originals.patch and note.patch
+at 837a7015. One M3 Ultra core, Rust 1.97.1, -C target-cpu=native,
+RAYON_NUM_THREADS=1. It is an experiment, not the proposed design.
+
+What it changes from note.patch:
+
+  C commits to the keys only. extra is gone from the JoinSplit and from the
+  binding circuit.
+
+  Every hardware-wallet JoinSplit opens C, in both modes.
+
+  SigHash covers every JoinSplit of the transaction and each one's C.
+
+  A node accepts a setup-mode JoinSplit when its transaction holds a binding
+  proof for its C and SigHash, or a signed spend that opens the same C. So
+  one binding proof or one signature approves every JoinSplit that shares
+  its C, and the rule that no two JoinSplits carry the same C is gone.
+
+Not modeled: blocks and anchors. The variant needs a JoinSplit's anchor to be
+an earlier block's root. Otherwise a setup-mode JoinSplit could create an
+authority note under an attacker's key and a signed spend in the same
+transaction could spend it. The probe can't test that rule.
+
+
+One JoinSplit (CASES=note)
+
+note.patch's JoinSplit has 1,316,503 binary slots at 43/64 columns. Times are
+single proofs on a shared machine, not medians.
+
+NOTE_MODE=signed
+  keystone Note: binary slots 1310647
+  note: node checks pass, authorization 7812 B 63 us
+  note: packed_words 32768 columns 43/64 prove 367 ms verify 86 ms proof 63226 B
+
+NOTE_MODE=setup
+  keystone Note: binary slots 1310647
+  note: node checks pass, authorization 59598 B 15667 us
+  note: packed_words 32768 columns 43/64 prove 349 ms verify 83 ms proof 62746 B
+
+With NOTE_BREAK, by mode:
+
+  signed c           proving fails: masked fp64 bridge or packed witness opening failed
+  signed input       proving fails: masked fp64 bridge or packed witness opening failed
+  signed output0     proving fails: masked fp64 bridge or packed witness opening failed
+  signed boundary    proving fails: masked fp64 bridge or packed witness opening failed
+  signed domain      proving fails: masked fp64 bridge or packed witness opening failed
+  signed ordinary    proving fails: masked fp64 bridge or packed witness opening failed
+  signed zero        proving fails: masked fp64 bridge or packed witness opening failed
+  signed ak          proving fails: masked fp64 bridge or packed witness opening failed
+  signed nk          proving fails: masked fp64 bridge or packed witness opening failed
+  signed key         node rejects: the proof fails for the public inputs a node builds
+  signed message     node rejects: the attached key didn't sign SigHash
+  setup c            proving fails: masked fp64 bridge or packed witness opening failed
+  setup output0      proving fails: masked fp64 bridge or packed witness opening failed
+  setup authority    proving fails: masked fp64 bridge or packed witness opening failed
+  setup message      node rejects: the binding proof isn't for this C and SigHash
+  setup binding      node rejects: the binding proof isn't for this C and SigHash
+
+On a signed spend c gives a public C the keys don't open. extra is gone, so
+it has no case.
+
+
+Two JoinSplits per transaction (TX_CASES)
+
+Each case runs under a setup lead (setup-<case>), which carries the binding
+proof, and under a signed lead (signed-<case>), which carries the signature.
+A follower is a setup-mode JoinSplit with no approval of its own.
+
+  follower             a lead and one follower that share C
+  one-trip             two setup JoinSplits. The device fills in C and both
+                       first outputs itself and proves once, and the phone
+                       proves last
+  follower-alone       a follower with no lead
+  other-c              a follower whose C uses another r
+  added-later          a follower added after the device approved
+  swapped-follower     a follower swapped for one that spends other notes
+  binding-other-c      a binding proof for a C under another r
+  foreign-lead         another wallet's lead with its own C, and this
+                       wallet's follower
+  other-keys           a follower under another wallet's keys that claims
+                       this wallet's C
+  claims-foreign-c     a follower under this wallet's keys that claims
+                       another wallet's C
+  foreign-lead-claims  another wallet's lead that claims this wallet's C
+
+tx setup-follower: node accepts 2 JoinSplits
+tx signed-follower: node accepts 2 JoinSplits
+tx setup-follower-alone: node rejects: nothing in the transaction approves this C
+tx signed-follower-alone: node rejects: nothing in the transaction approves this C
+tx setup-other-c: node rejects: nothing in the transaction approves this C
+tx signed-other-c: node rejects: nothing in the transaction approves this C
+tx setup-added-later: node rejects: nothing in the transaction approves this C
+tx signed-added-later: node rejects: the attached key didn't sign SigHash
+tx setup-swapped-follower: node rejects: nothing in the transaction approves this C
+tx signed-swapped-follower: node rejects: the attached key didn't sign SigHash
+tx setup-other-keys: JoinSplit 1 fails to prove: masked fp64 bridge or packed witness opening failed
+tx signed-other-keys: JoinSplit 1 fails to prove: masked fp64 bridge or packed witness opening failed
+tx setup-foreign-lead: node rejects: nothing in the transaction approves this C
+tx signed-foreign-lead: node rejects: nothing in the transaction approves this C
+tx setup-claims-foreign-c: JoinSplit 1 fails to prove: masked fp64 bridge or packed witness opening failed
+tx signed-claims-foreign-c: JoinSplit 1 fails to prove: masked fp64 bridge or packed witness opening failed
+tx setup-foreign-lead-claims: JoinSplit 0 fails to prove: masked fp64 bridge or packed witness opening failed
+tx signed-foreign-lead-claims: JoinSplit 0 fails to prove: masked fp64 bridge or packed witness opening failed
+tx setup-binding-other-c: node rejects: nothing in the transaction approves this C
+tx one-trip: node accepts 2 JoinSplits

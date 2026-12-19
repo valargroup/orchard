@@ -189,9 +189,9 @@ debug = true
 
 # Memory probe only: the pinned Halo 2 plus the low-memory Hinoki prover.
 [patch."https://github.com/zcash/halo2.git"]
-halo2_gadgets = { git = "https://github.com/valargroup/halo2.git", rev = "78cd0f605ebd96eb75b3cd1f79ee4808282110ec" }
-halo2_proofs = { git = "https://github.com/valargroup/halo2.git", rev = "78cd0f605ebd96eb75b3cd1f79ee4808282110ec" }
-halo2_poseidon = { git = "https://github.com/valargroup/halo2.git", rev = "78cd0f605ebd96eb75b3cd1f79ee4808282110ec" }
+halo2_gadgets = { git = "https://github.com/valargroup/halo2.git", rev = "2151c8f186eb01d3a8f6e5385496151f3c765c3e" }
+halo2_proofs = { git = "https://github.com/valargroup/halo2.git", rev = "2151c8f186eb01d3a8f6e5385496151f3c765c3e" }
+halo2_poseidon = { git = "https://github.com/valargroup/halo2.git", rev = "2151c8f186eb01d3a8f6e5385496151f3c765c3e" }
 
 [[bench]]
 name = "hinoki_stages"

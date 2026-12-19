@@ -1,0 +1,74 @@
+diff --git a/src/circuit/recovery/binding.rs b/src/circuit/recovery/binding.rs
+index 56e724db..a904cbba 100644
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -241,6 +241,31 @@ fn instance_shape() -> InstanceShape {
+     InstanceShape::new(columns)
+ }
+ 
++/// Bench switch: `EXP_ROWS` sets the binding circuit's `k` and the device
++/// profile's `row_log`, as `ROW_LOG = 14` does on `adam/hinoki-lowmem-bench`.
++fn exp_rows() -> u32 {
++    std::env::var("EXP_ROWS")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(ROW_LOG)
++}
++
++/// Bench switch: the JoinSplit's profile, or with `EXP_PROFILE` the one the
++/// Keystone proves with (as in `note.patch`), at `EXP_ROWS` rows.
++fn exp_profile() -> halo2_proofs::plonk::hinoki::OpeningProfile<'static> {
++    if std::env::var_os("EXP_PROFILE").is_some() {
++        halo2_proofs::plonk::hinoki::OpeningProfile {
++            ladder: "beep-mask-pallas-compact:4-7~12-11",
++            recursive_k: 3,
++            query_grinding: 13,
++            row_log: Some(exp_rows() as usize),
++            final_log: 0,
++        }
++    } else {
++        PROFILE
++    }
++}
++
+ /// The compiled key-binding relation, including its delegated hashes.
+ struct BindingKey {
+     key: HinokiKey,
+@@ -258,7 +283,7 @@ impl BindingKey {
+             .binary_capture()
+             .ok_or("missing BLAKE2b capture")?;
+         let mut hashes = CapturedHashes::new(capture);
+-        CircuitLayout::from_circuit(ROW_LOG, circuit, |region, _, cell| {
++        CircuitLayout::from_circuit(exp_rows(), circuit, |region, _, cell| {
+             hashes.visit(region, cell)
+         })
+         .map_err(|error| format!("binding layout synthesis: {error:?}"))?;
+@@ -278,12 +303,12 @@ impl BindingKey {
+         let binary = binary.build();
+         let input_count = binary.input_count();
+         let key = HinokiKey::from_circuit_with_separated_binary(
+-            ROW_LOG,
++            exp_rows(),
+             circuit,
+             TRANSCRIPT_DOMAIN,
+             Some(instance_shape()),
+             binary,
+-            PROFILE,
++            exp_profile(),
+         )?;
+         Ok(Self {
+             key,
+diff --git a/src/circuit/recovery/proof.rs b/src/circuit/recovery/proof.rs
+index 487b4ee0..59d7884c 100644
+--- a/src/circuit/recovery/proof.rs
++++ b/src/circuit/recovery/proof.rs
+@@ -64,7 +64,8 @@ impl RecoveryKey {
+         layout: layout::Layout,
+     ) -> Result<Self, String> {
+         let key = Self::compile_layout(circuit, layout, PROFILE)?;
+-        if key.key_digest() != KEY_DIGEST {
++        // Bench switch: `EXP_DERIVE` changes the key, so skip the pinned digest.
++        if std::env::var_os("EXP_DERIVE").is_none() && key.key_digest() != KEY_DIGEST {
+             return Err("compiled Recovery key differs from the pinned digest".into());
+         }
+         Ok(key)

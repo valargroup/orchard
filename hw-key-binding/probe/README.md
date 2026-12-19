@@ -136,3 +136,50 @@ P=hw-key-binding/probe
 git apply $P/keystone-spend.patch $P/spend-designs/originals.patch $P/spend-designs/direct.patch
 CASES=plain RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --locked --features recovery-circuit --bench keystone_spend
 ```
+
+## Bench changes
+
+`bench-changes/` measures the proofs with and without the two changes
+behind the 109 s Keystone run, which are on the bench branches only
+(valargroup/halo2 `2151c8f1` and valargroup/orchard `1702557f`). Here they
+are environment switches on this branch's code, so baseline and changed
+come from one binary. Results for 2026-12-19 are in
+`../data/bench-changes.md`, with the raw output in `../data/bench-changes/`.
+
+- `halo2-switch.patch` applies to zcash/halo2 at `0534936622`. With
+  `EXP_DERIVE` set, the BLAKE mix names each XOR-rotated word as a derived
+  wire.
+- `switches.patch` applies last on the `note.patch` stack, after
+  `measure.patch`. `EXP_ROWS=14` sets the binding circuit's `k` and the
+  device profile's `row_log`, and `EXP_PROFILE` proves the binding under the
+  device profile. It also gives the two benches a `note` variant and points
+  the three Halo 2 crates at `../halo2-bench-changes`. The stack without
+  `note.patch`, which measures today's JoinSplit, takes only its
+  `Cargo.toml` part.
+- `stages-switches.patch` applies after `orchard-probe.patch` and gives the
+  stage probe the same switches. Its `../halo2-hw-memprobe` takes
+  `halo2-switch.patch` as well as `halo2-hinoki-probe.patch`.
+- `run.sh <bin-dir> <out-dir>` runs every case. `<bin-dir>` holds the bench
+  binaries, copied from the paths `cargo bench --no-run` prints, as
+  `today-uniform`, `today-uniform_heap`, `note-uniform`, `note-uniform_heap`
+  and `stages-hinoki_stages`.
+
+Each stack needs its own checkout of this branch, next to the two Halo 2
+copies.
+
+```sh
+P=$PWD/hw-key-binding/probe
+git -C ../halo2-bench-changes apply $P/bench-changes/halo2-switch.patch
+git -C ../halo2-hw-memprobe apply $P/bench-changes/halo2-switch.patch $P/halo2-hinoki-probe.patch
+# The today checkout
+git apply $P/keystone-spend.patch $P/spend-designs/originals.patch $P/spend-designs/measure.patch
+git apply --include=Cargo.toml $P/bench-changes/switches.patch
+# The note checkout
+git apply $P/keystone-spend.patch $P/spend-designs/originals.patch $P/spend-designs/note.patch $P/spend-designs/measure.patch $P/bench-changes/switches.patch
+# The stages checkout
+git apply $P/orchard-probe.patch $P/bench-changes/stages-switches.patch
+# In the today and note checkouts
+RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --no-run --features recovery-circuit,uniform-originals --bench uniform --bench uniform_heap
+# In the stages checkout
+RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 bench --no-run --features recovery-circuit --bench hinoki_stages
+```

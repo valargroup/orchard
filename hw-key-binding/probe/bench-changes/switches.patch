@@ -1,0 +1,96 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index d5d76b75..8d0024dc 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -199,3 +199,9 @@ debug = true
+ 
+ [profile.bench]
+ debug = true
++
++# Bench switches: the pinned Halo 2 from a local copy with the `EXP_DERIVE` switch.
++[patch."https://github.com/zcash/halo2.git"]
++halo2_gadgets = { path = "../halo2-bench-changes/halo2_gadgets" }
++halo2_proofs = { path = "../halo2-bench-changes/halo2_proofs" }
++halo2_poseidon = { path = "../halo2-bench-changes/halo2_poseidon" }
+diff --git a/benches/uniform/common.rs b/benches/uniform/common.rs
+index c761040e..4de2171f 100644
+--- a/benches/uniform/common.rs
++++ b/benches/uniform/common.rs
+@@ -57,6 +57,8 @@ pub fn build(variant: &str) -> Box<dyn Fixture> {
+         #[cfg(feature = "uniform-originals")]
+         "today" | "direct" => keystone(KeystoneExtra::Plain),
+         #[cfg(feature = "uniform-originals")]
++        "note" => keystone(KeystoneExtra::Note),
++        #[cfg(feature = "uniform-originals")]
+         "linked" => keystone(KeystoneExtra::Batch),
+         #[cfg(not(feature = "uniform-originals"))]
+         "bonsai" => {
+diff --git a/src/circuit/recovery/binding.rs b/src/circuit/recovery/binding.rs
+index 31d86ca5..ddee01c5 100644
+--- a/src/circuit/recovery/binding.rs
++++ b/src/circuit/recovery/binding.rs
+@@ -252,6 +252,23 @@ const DEVICE_PROFILE: OpeningProfile<'static> = OpeningProfile {
+     final_log: 0,
+ };
+ 
++/// Bench switch: `EXP_ROWS` sets the binding circuit's `k` and the device
++/// profile's `row_log`, as `ROW_LOG = 14` does on `adam/hinoki-lowmem-bench`.
++fn exp_rows() -> u32 {
++    std::env::var("EXP_ROWS")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(ROW_LOG)
++}
++
++/// Bench switch: the device profile with `EXP_ROWS` rows.
++fn device_profile() -> OpeningProfile<'static> {
++    OpeningProfile {
++        row_log: Some(exp_rows() as usize),
++        ..DEVICE_PROFILE
++    }
++}
++
+ /// The compiled key-binding relation, including its delegated hashes.
+ pub(super) struct BindingKey {
+     key: HinokiKey,
+@@ -269,7 +286,7 @@ impl BindingKey {
+             .binary_capture()
+             .ok_or("missing BLAKE2b capture")?;
+         let mut hashes = CapturedHashes::new(capture);
+-        CircuitLayout::from_circuit(ROW_LOG, circuit, |region, _, cell| {
++        CircuitLayout::from_circuit(exp_rows(), circuit, |region, _, cell| {
+             hashes.visit(region, cell)
+         })
+         .map_err(|error| format!("binding layout synthesis: {error:?}"))?;
+@@ -290,7 +307,7 @@ impl BindingKey {
+         std::eprintln!("binding: binary slots {}", binary.bit_count());
+         let input_count = binary.input_count();
+         let key = HinokiKey::from_circuit_with_separated_binary(
+-            ROW_LOG,
++            exp_rows(),
+             circuit,
+             TRANSCRIPT_DOMAIN,
+             Some(instance_shape()),
+@@ -355,7 +372,7 @@ pub(super) fn device_proof(
+     blinding: [u8; KEY_BYTES],
+     message: [u8; MESSAGE_BYTES],
+ ) -> (Vec<u8>, BindingKey) {
+-    let device = KeyBindingBenchmarkFixture::for_key(sk, extra, blinding, message, DEVICE_PROFILE);
++    let device = KeyBindingBenchmarkFixture::for_key(sk, extra, blinding, message, device_profile());
+     let proof = device.prove().expect("prove key binding").to_bytes();
+     // The proof holds for its own statement, so a node that rejects it
+     // rejects the commitment or the message it was made for.
+@@ -390,7 +407,12 @@ impl KeyBindingBenchmarkFixture {
+             [0xb0; BONSAI_KEY_BYTES],
+             [0x42; KEY_BYTES],
+             [0x5a; MESSAGE_BYTES],
+-            PROFILE,
++            // Bench switch: `EXP_PROFILE` proves under the device profile.
++            if std::env::var_os("EXP_PROFILE").is_some() {
++                device_profile()
++            } else {
++                PROFILE
++            },
+         )
+     }
+ 

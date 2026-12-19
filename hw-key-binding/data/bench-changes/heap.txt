@@ -1,0 +1,46 @@
+today base | keystone Plain: binary slots 1301396
+today base | today heap compile_peak_bytes=622161391 key_live_bytes=118208694
+today base | today heap run=warmup prove_extra_peak_bytes=61119944 verify_extra_peak_bytes=32451122 proof_bytes=63246
+today base | today heap run=measured prove_extra_peak_bytes=60726472 verify_extra_peak_bytes=32451058 proof_bytes=63182
+today changed | keystone Plain: binary slots 1301396
+today changed | today heap compile_peak_bytes=587147147 key_live_bytes=83194450
+today changed | today heap run=warmup prove_extra_peak_bytes=62972592 verify_extra_peak_bytes=45914194 proof_bytes=62862
+today changed | today heap run=measured prove_extra_peak_bytes=62579120 verify_extra_peak_bytes=45913906 proof_bytes=62574
+note-signed base | keystone Note: binary slots 1316503
+note-signed base | note heap compile_peak_bytes=640472443 key_live_bytes=133864302
+note-signed base | note heap run=warmup prove_extra_peak_bytes=62510327 verify_extra_peak_bytes=33009966 proof_bytes=62874
+note-signed base | note heap run=measured prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33010094 proof_bytes=63002
+note-signed changed | keystone Note: binary slots 1316503
+note-signed changed | note heap compile_peak_bytes=591248855 key_live_bytes=84640714
+note-signed changed | note heap run=warmup prove_extra_peak_bytes=63705703 verify_extra_peak_bytes=46547630 proof_bytes=63258
+note-signed changed | note heap run=measured prove_extra_peak_bytes=63312231 verify_extra_peak_bytes=46547438 proof_bytes=63066
+note-setup base | binding: binary slots 163325
+note-setup base | keystone Note: binary slots 1316503
+note-setup base | note heap compile_peak_bytes=662306421 key_live_bytes=155686064
+note-setup base | note heap run=warmup prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33009198 proof_bytes=62106
+note-setup base | note heap run=measured prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33010094 proof_bytes=63002
+note-setup changed | binding: binary slots 163325
+note-setup changed | keystone Note: binary slots 1316503
+note-setup changed | note heap compile_peak_bytes=601754961 key_live_bytes=95134604
+note-setup changed | note heap run=warmup prove_extra_peak_bytes=63312231 verify_extra_peak_bytes=46547214 proof_bytes=62842
+note-setup changed | note heap run=measured prove_extra_peak_bytes=63312231 verify_extra_peak_bytes=46547182 proof_bytes=62810
+binding-stock base | binding: binary slots 163325
+binding-stock base | binding heap compile_peak_bytes=399894852 key_live_bytes=21420704
+binding-stock base | binding heap run=warmup prove_extra_peak_bytes=14422438 verify_extra_peak_bytes=7925922 proof_bytes=51646
+binding-stock base | binding heap run=measured prove_extra_peak_bytes=14028966 verify_extra_peak_bytes=7926786 proof_bytes=52510
+binding-stock changed | binding: binary slots 163325
+binding-stock changed | binding heap compile_peak_bytes=104029500 key_live_bytes=10093208
+binding-stock changed | binding heap run=warmup prove_extra_peak_bytes=14422438 verify_extra_peak_bytes=7926498 proof_bytes=52222
+binding-stock changed | binding heap run=measured prove_extra_peak_bytes=14028966 verify_extra_peak_bytes=7926402 proof_bytes=52126
+binding-device base | binding: binary slots 163325
+binding-device base | binding heap compile_peak_bytes=399894852 key_live_bytes=21420704
+binding-device base | binding heap run=warmup prove_extra_peak_bytes=12849574 verify_extra_peak_bytes=7934450 proof_bytes=60174
+binding-device base | binding heap run=measured prove_extra_peak_bytes=12456102 verify_extra_peak_bytes=7934578 proof_bytes=60302
+binding-device derive | binding: binary slots 163325
+binding-device derive | binding heap compile_peak_bytes=388963644 key_live_bytes=10489496
+binding-device derive | binding heap run=warmup prove_extra_peak_bytes=12849574 verify_extra_peak_bytes=7934194 proof_bytes=59918
+binding-device derive | binding heap run=measured prove_extra_peak_bytes=12456102 verify_extra_peak_bytes=7934770 proof_bytes=60494
+binding-device changed | binding: binary slots 163325
+binding-device changed | binding heap compile_peak_bytes=104029500 key_live_bytes=10093208
+binding-device changed | binding heap run=warmup prove_extra_peak_bytes=9418182 verify_extra_peak_bytes=6413466 proof_bytes=59894
+binding-device changed | binding heap run=measured prove_extra_peak_bytes=9024710 verify_extra_peak_bytes=6413210 proof_bytes=59638

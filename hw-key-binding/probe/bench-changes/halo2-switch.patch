@@ -1,0 +1,32 @@
+diff --git a/halo2_gadgets/src/utilities/binary_arx.rs b/halo2_gadgets/src/utilities/binary_arx.rs
+index 363b43d..bbc87f4 100644
+--- a/halo2_gadgets/src/utilities/binary_arx.rs
++++ b/halo2_gadgets/src/utilities/binary_arx.rs
+@@ -136,13 +136,23 @@ pub(crate) fn mix<const N: usize>(
+     y: &Word<N>,
+     rotations: [usize; 4],
+ ) -> Result<(), &'static str> {
++    // Bench switch: with `EXP_DERIVE` set, name each XOR-rotated word as a
++    // derived wire, as valargroup/halo2 2151c8f1 does.
++    let keep = std::env::var_os("EXP_DERIVE").is_some();
++    let name = |circuit: &mut BinaryCircuitBuilder, word: Word<N>| {
++        if keep {
++            try_word(|i| circuit.derive(word[i].clone()))
++        } else {
++            Ok(word)
++        }
++    };
+     state[a] = add_three(circuit, &state[a], &state[b], x)?;
+-    state[d] = xor_rotated_right(&state[d], &state[a], rotations[0])?;
++    state[d] = name(circuit, xor_rotated_right(&state[d], &state[a], rotations[0])?)?;
+     state[c] = add(circuit, &state[c], &state[d])?;
+-    state[b] = xor_rotated_right(&state[b], &state[c], rotations[1])?;
++    state[b] = name(circuit, xor_rotated_right(&state[b], &state[c], rotations[1])?)?;
+     state[a] = add_three(circuit, &state[a], &state[b], y)?;
+-    state[d] = xor_rotated_right(&state[d], &state[a], rotations[2])?;
++    state[d] = name(circuit, xor_rotated_right(&state[d], &state[a], rotations[2])?)?;
+     state[c] = add(circuit, &state[c], &state[d])?;
+-    state[b] = xor_rotated_right(&state[b], &state[c], rotations[3])?;
++    state[b] = name(circuit, xor_rotated_right(&state[b], &state[c], rotations[3])?)?;
+     Ok(())
+ }

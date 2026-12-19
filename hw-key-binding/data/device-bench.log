@@ -66,3 +66,15 @@ PQPROF file=0:/hinoki_profile.bin written=1 samples=223857 other=8164 dropped=0 
 PQPROFSTAGES 0=3176 1=22309 2=5673 3=966 4=24 5=83 6=113 7=186 8=3087 10=5 11=76453 12=3267 13=96665 14=11718 15=8 16=44 127=80
 PQRESULT hinoki binding lowmem n=1 keygen_us=5330045 sign_us=226479493 verify_us=9984 sig=59726 pk=0
 PQMEM stack_bytes=65536 stack_free_bytes=28304 heap_min_free_bytes=92152 psram_min_free_bytes=1167536
+PQRUN schemes=hinoki binding lowmem iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-binding-lowmem keygen it=1 total_us=4611986 key_zstd_bytes=270756 key_bytes=631144 frames_bytes=814913 tape_values=6986 frames_us=2243191 read_us=651245 unzstd_us=1130578 decode_us=338199 heap_random_ps=279357 stack_random_ps=38705 heap_read_ps=257789 heap_write_ps=184172 alloc_64k_ns=2972917
+PQTRACE hinoki-binding-lowmem sign it=1 total_us=208612506 proof_bytes=59726 witness_us=22694718 commit_us=5833390 pallas_us=986791 other_us=28896 bits_digits_us=82569 bits_sums_us=113523 bits_weights_us=200231 bits_sumcheck_us=3154767 bits_rest_us=728 bitz_us=59368095 masked_us=3358356 ring_us=100711287 beep_us=12044394 opening_rest_us=7403 encode_us=16357 f128_products=0 f128_reductions=0 int_muls=4153434 leaves=26075 nodes=26616 blake3_bytes=1539141 grind_tries=88659 unzstd_bytes=36092754 image_cache_free=3457744 image_cache_bytes=1911360 schedule_reload_us=1717334
+HINOKI binding proof_bytes=59726 expected_bytes=59726 matches=true blake3=fa751bda270e225f
+PQPROF file=0:/hinoki_profile.bin written=1 samples=204066 other=9375 dropped=0 slots_used=7575
+PQPROFSTAGES 0=2371 1=22164 2=5678 3=960 4=25 5=82 6=114 7=187 8=3077 9=1 10=4 11=57799 12=3269 13=96470 14=11732 15=8 16=41 127=84
+PQRESULT hinoki binding lowmem n=1 keygen_us=4611986 sign_us=208612506 verify_us=9855 sig=59726 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=30608 heap_min_free_bytes=91808 psram_min_free_bytes=1140504
+PQRUN schemes=hinoki F128 mul iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-F128-mul keygen it=1 total_us=415154 mul_ns=4997 mul_rust_ns=6239 product_ns=3681 reduce_ns=236 clmul64_ns=1208 clmul64_rust_ns=1999 clmul64_hinoki_ns=2959 dot_psram_ns=5726 fold_psram_ns=6479
+PQRESULT hinoki F128 mul n=1 keygen_us=415154 sign_us=36885 verify_us=337 sig=0 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=30608 heap_min_free_bytes=91808 psram_min_free_bytes=1140504

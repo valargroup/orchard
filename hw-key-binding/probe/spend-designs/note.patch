@@ -18,14 +18,24 @@
   "open" => (Open,None),
 --- a/src/circuit/recovery.rs
 +++ b/src/circuit/recovery.rs
-@@ -157,6 +157,70 @@ const WORD_BITS: usize = u64::BITS as usize;
+@@ -122,7 +122,7 @@ use self::{
+     keys::{internal_rivk_limbs, legacy_key_limbs, spend_validating_key_x},
+     note::{
+         base_bits, bind_point_encoding, note_commit, note_hash_limbs, qr_preimage,
+-        qr_preimage_from_parts, POINT_BITS, PSI_WORD, RHO_WORD, VALUE_WORD,
++        qr_preimage_from_parts, RcmDomain, POINT_BITS, PSI_WORD, RHO_WORD, VALUE_WORD,
+     },
+     payment::Config as PaymentConfig,
+     tree::{RecoveryAnchor, RecoveryPath, ROOT_LIMBS},
+@@ -157,6 +157,80 @@ const WORD_BITS: usize = u64::BITS as usize;
  
  /// Number of inputs and outputs in an IronwoodJoinSplit.
  const NOTES: usize = 2;
 +/// Fixed fixture blinding for pairing with the binding prover.
 +const TEST_R: [u8;32] = [11;32];
-+/// No extra key in the direct variant.
-+const TEST_EXTRA: [u8;32] = [0;32];
++/// Fixture digest of the first one-use key. A setup spend's binding proof
++/// commits to it as `extra`, and its authority output's tag commits to it.
++const TEST_EXTRA: [u8; 32] = [0x1f; 32];
 +/// Match the binding proof's placeholder domain.
 +const TEST_DOMAIN:u8=0xfe;
 +/// Key-in-note probe: every cell of a region with this name sits in the
@@ -37,16 +47,18 @@
 +const KD_CONTEXT: &str = "Zcash key-in-note probe kd v0";
 +/// BLAKE3 context of a note tag, over `kd` and 32 chosen bytes.
 +const TAG_CONTEXT: &str = "Zcash key-in-note probe tag v0";
-+/// The input that carries the one-use key authorizing the spend.
++/// The input that carries the one-use key authorizing a signed spend. On a
++/// setup spend it is an ordinary note.
 +const AUTHORITY_INPUT: usize = 0;
 +/// Fixture digest of the one-use key that the authority note carries.
 +const TEST_PKD: [u8; 32] = [0x4b; 32];
 +/// The output that carries the key for the next spend.
 +const AUTHORITY_OUTPUT: usize = 0;
-+/// Placeholder `PRF^expand` domain of the `rcm` of an authority note, one
-+/// whose seed carries a signing key. A note committed under ZIP 2005's domain
-+/// can't be opened under this one, so only a statement that checks the tag
-+/// can create an authority note.
++/// Placeholder first byte of `pre_rcm` for an authority note, one whose seed
++/// carries a signing key. ZIP 2005's `Derive_rcm` would use it for the note
++/// plaintext lead byte that marks such a note. A note committed under ZIP
++/// 2005's `0x0B` can't be opened under this byte, so only a statement that
++/// checks the tag can create an authority note.
 +const AUTHORITY_RCM_DOMAIN: u8 = 0xfd;
 +/// Fixture bytes that the authority output's tag commits to with `kd`.
 +const TEST_X: [u8; 32] = [0x31; 32];
@@ -59,8 +71,15 @@
 +/// The public boundary follows the key digest. The authority input's tree
 +/// position must not be below it, so the note was created after the switch.
 +const BOUNDARY_ROW: usize = PKD_ROW + FIELD_WORDS;
-+/// Fixture boundary. The fixture puts the authority input exactly here.
++/// Fixture boundary. The fixture puts a signed spend's authority input
++/// exactly here.
 +const TEST_BOUNDARY: u32 = 3;
++/// The public mode bit follows the boundary. It is clear on a setup spend,
++/// which opens `C` and takes an ordinary first input, and set on a signed
++/// spend, whose first input is an authority note. `SigHash` would cover it.
++const MODE_ROW: usize = BOUNDARY_ROW + 1;
++/// The mode is one bit.
++const MODE_BITS: u8 = 1;
 +
 +/// The `PRF^expand` domain of a note's `rcm`.
 +fn rcm_domain(authority: bool) -> u8 {
@@ -89,35 +108,58 @@
  /// The byte length of an Orchard spending key.
  const KEY_BYTES: usize = 32;
  /// Circuit domain size for the BLAKE2b layout with one lane per note.
-@@ -320,6 +384,7 @@ impl RootConfig {
+@@ -314,12 +388,15 @@ impl RootConfig {
+     }
+ 
+     /// Bind both computed root limbs to the public anchor for a nonzero input.
+-    /// A zero-value input still computes a root, but need not belong to this tree.
++    /// A zero-value input still computes a root, but need not belong to this tree,
++    /// unless `signed` is given and set: a signed spend's first input is in the
++    /// tree whatever its value.
+     fn bind(
+         &self,
          mut layouter: impl Layouter<Fp>,
          path: Option<&RecoveryPath>,
          value: &Cell,
-+        always: bool,
++        signed: Option<&Cell>,
      ) -> Result<(), Error> {
          let root = path
              .map(|path| {
-@@ -349,7 +414,18 @@ impl RootConfig {
+@@ -347,17 +424,22 @@ impl RootConfig {
+         layouter.assign_region(
+             || "bind nonzero input root to anchor",
              |mut region| {
-                 for (limb, root) in root.iter().enumerate() {
-                     self.equality.enable(&mut region, limb)?;
+-                for (limb, root) in root.iter().enumerate() {
+-                    self.equality.enable(&mut region, limb)?;
 -                    value.copy_advice(|| "note value", &mut region, self.value, limb)?;
-+                    if always {
-+                        // Key-in-note probe: the authority note is in the tree
-+                        // whatever its value.
-+                        region.assign_advice_from_constant(
-+                            || "authority note is a member",
-+                            self.value,
-+                            limb,
-+                            Fp::from(1),
+-                    root.copy_advice(|| "computed root limb", &mut region, self.root, limb)?;
+-                    region.assign_advice_from_instance(
+-                        || "public anchor limb",
+-                        self.primary,
+-                        ROOT_ROW + limb,
+-                        self.anchor,
+-                        limb,
+-                    )?;
++                // The gate holds once for each flag that can require membership.
++                let flags = core::iter::once(value).chain(signed);
++                for (flag, limbs) in flags.zip((0..).step_by(ROOT_LIMBS)) {
++                    for (limb, root) in root.iter().enumerate() {
++                        let row = limbs + limb;
++                        self.equality.enable(&mut region, row)?;
++                        flag.copy_advice(|| "membership flag", &mut region, self.value, row)?;
++                        root.copy_advice(|| "computed root limb", &mut region, self.root, row)?;
++                        region.assign_advice_from_instance(
++                            || "public anchor limb",
++                            self.primary,
++                            ROOT_ROW + limb,
++                            self.anchor,
++                            row,
 +                        )?;
-+                    } else {
-+                        value.copy_advice(|| "note value", &mut region, self.value, limb)?;
 +                    }
-                     root.copy_advice(|| "computed root limb", &mut region, self.root, limb)?;
-                     region.assign_advice_from_instance(
-                         || "public anchor limb",
-@@ -392,7 +468,7 @@ struct OutputNote {
+                 }
+                 Ok(())
+             },
+@@ -392,7 +474,7 @@ struct OutputNote {
  /// The IronwoodJoinSplit circuit, with its private inputs.
  struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
      /// The spending key that every input is under.
@@ -126,7 +168,7 @@
      inputs: [InputNote; NOTES],
      outputs: [OutputNote; NOTES],
  }
-@@ -400,7 +476,7 @@ struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
+@@ -400,7 +482,7 @@ struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
  impl IronwoodJoinSplit {
      fn with_blake2b<const BINARY_BLAKE2B: bool>(self) -> IronwoodJoinSplit<BINARY_BLAKE2B> {
          IronwoodJoinSplit {
@@ -135,16 +177,22 @@
              inputs: self.inputs,
              outputs: self.outputs,
          }
-@@ -412,7 +488,7 @@ impl IronwoodJoinSplit {
+@@ -408,11 +490,12 @@ impl IronwoodJoinSplit {
+ }
+ 
+ /// Derive `nk` and the incoming viewing key of each scope from the spending key that
+-/// the inputs share.
++/// the inputs share. The keys open the public `C` unless `mode` is set.
  fn derive_keys(
      config: &Config,
      mut layouter: impl Layouter<Fp>,
 -    sk: Value<[u8; KEY_BYTES]>,
 +    fvk: Value<[[u8;32];3]>,
++    mode: &Cell,
  ) -> Result<(Cell, [Cell; 2]), Error> {
      let Config {
          input_hashes: [hash, randomness_hash],
-@@ -421,32 +497,49 @@ fn derive_keys(
+@@ -421,32 +504,86 @@ fn derive_keys(
          ..
      } = config;
  
@@ -164,23 +212,60 @@
 +    let ak = reduction.require_base_words(layouter.namespace(|| "canonical ak"), &ak)?;
 +    let nk_limbs = reduction.witness_words(&mut layouter,"nk",nk.map(le_words))?;
 +    let nk_limbs = reduction.require_base_words(layouter.namespace(|| "canonical nk"), &nk_limbs)?;
-+    let external = reduction.witness_words(&mut layouter,"rivk",external.map(le_words))?;
++    // `rivk_ext` is below `r_P`: it is a remainder modulo `r_P`, as it is in
++    // the binding proof.
++    let external = external.map(|rivk| {
++        let mut wide = [0; 2 * FIELD_WORDS];
++        wide[..FIELD_WORDS].copy_from_slice(&le_words(rivk));
++        wide
++    });
++    let external = reduction.witness_words(&mut layouter, "rivk", external)?;
++    let external =
++        reduction.reduce::<Scalar>(layouter.namespace(|| "canonical rivk"), &external)?;
++    let extra = reduction.witness_words(&mut layouter, "extra", Value::known(le_words(TEST_EXTRA)))?;
 +    let digest = layouter.assign_region(|| "device commitment", |mut region| {
 +      let mut hasher = Blake2bHasher::new(hash, &mut region)?;
 +      let r = hasher.assign_preimage(&Value::known(TEST_R).transpose_array())?;
 +      let a = hasher.encode_words(ak.iter())?;
 +      let n = hasher.encode_words(nk_limbs.iter())?;
 +      let e = hasher.encode_words(external.iter())?;
-+      let extra = hasher.assign_preimage(&Value::known(TEST_EXTRA).transpose_array())?;
++      let extra = hasher.encode_words(extra.iter())?;
 +      prf_expand::prf_expand(&mut hasher,&r,TEST_DOMAIN,&[&a,&n,&e,&extra])
 +    })?;
-+    for (i,word) in digest.iter().enumerate(){
-+        layouter.constrain_instance(word.cell(),config.primary,PRIMARY_LEN+i)?;
++    // A setup spend opens the public `C`. A signed spend leaves it free.
++    let public = layouter.assign_region(
++        || "public C",
++        |mut region| {
++            (0..C_WORDS)
++                .map(|i| {
++                    region.assign_advice_from_instance(
++                        || "C word",
++                        config.primary,
++                        PRIMARY_LEN + i,
++                        config.advices[0],
++                        i,
++                    )
++                })
++                .collect::<Result<Vec<_>, _>>()
++        },
++    )?;
++    for (word, public) in digest.iter().zip(&public) {
++        let opened =
++            config
++                .payment
++                .mux(layouter.namespace(|| "open C on setup"), mode, word, public)?;
++        layouter.assign_region(
++            || "bind the opened C",
++            |mut region| region.constrain_equal(opened.cell(), public.cell()),
++        )?;
 +    }
 +    layouter.assign_region(
 +        || TAG_REGION,
 +        |mut region| {
-+            for (i, word) in ak.iter().chain(nk_limbs.iter()).chain(external.iter()).enumerate() {
++            // The keys, then `extra`, which a setup spend's authority output
++            // commits to.
++            let words = ak.iter().chain(nk_limbs.iter()).chain(external.iter()).chain(&extra);
++            for (i, word) in words.enumerate() {
 +                word.copy_advice(|| "key word", &mut region, config.membership, i)?;
 +            }
 +            Ok(())
@@ -209,7 +294,7 @@
      let message = [&ak_bits[..L_ORCHARD_BASE], &nk_bits[..L_ORCHARD_BASE]].concat();
      let (q, r) = commit_bases(OrchardCommitDomains::CommitIvk);
      let ivk_hash = curve.sinsemilla_hash(layouter.namespace(|| "shared IVK hash"), q, &message)?;
-@@ -460,7 +553,7 @@ fn derive_keys(
+@@ -460,7 +597,7 @@ fn derive_keys(
          reduction.require_nonzero(layouter.namespace(|| "nonzero ivk"), &ivk)?;
          Ok::<_, Error>(ivk)
      };
@@ -218,16 +303,48 @@
      let internal = derive_ivk("internal ivk", &internal_rivk)?;
      Ok((nk, [external, internal]))
  }
-@@ -475,6 +568,7 @@ impl InputNote {
+@@ -475,6 +612,7 @@ impl InputNote {
          nk: &Cell,
          ivks: &[Cell; 2],
          hash: &Blake2bConfig,
-+        authority: bool,
++        signed: Option<&Cell>,
      ) -> Result<(Cell, Cell), Error> {
          let Config {
              reduction,
-@@ -485,12 +579,59 @@ impl InputNote {
+@@ -483,14 +621,96 @@ impl InputNote {
+             ..
+         } = config;
  
++        // The first input is an authority note on a signed spend, and an
++        // ordinary one on a setup spend. `signed` is its mode bit.
++        let domain = signed
++            .map(|signed| {
++                let domains = layouter.assign_region(
++                    || "rcm domains",
++                    |mut region| {
++                        [false, true]
++                            .iter()
++                            .enumerate()
++                            .map(|(row, &authority)| {
++                                region.assign_advice_from_constant(
++                                    || "rcm domain",
++                                    config.advices[0],
++                                    row,
++                                    Fp::from(u64::from(rcm_domain(authority))),
++                                )
++                            })
++                            .collect::<Result<Vec<_>, _>>()
++                    },
++                )?;
++                payment.mux(
++                    layouter.namespace(|| "rcm domain of the mode"),
++                    signed,
++                    &domains[0],
++                    &domains[1],
++                )
++            })
++            .transpose()?;
++
          // Old note commitment integrity, with `psi` and `rcm` derived from `rseed`.
          let preimage = self.note.as_ref().map(qr_preimage).transpose_array();
 -        let (words, psi_words, rcm) = note_hash_limbs(
@@ -236,12 +353,15 @@
              reduction,
              layouter.namespace(|| "ZIP 2005 note hash"),
              &preimage,
-+            rcm_domain(authority),
++            match &domain {
++                Some(domain) => RcmDomain::Chosen(domain),
++                None => RcmDomain::Fixed(rcm_domain(false)),
++            },
          )?;
-+        if authority {
-+            // Key-in-note probe: this note's seed is the tag of `kd` and a
-+            // public key digest, and its tree position isn't below the
-+            // public boundary.
++        if let Some(signed) = signed {
++            // Key-in-note probe: on a signed spend this note's seed is the
++            // tag of `kd` and a public key digest, and its tree position
++            // isn't below the public boundary.
 +            let pkd = Value::known(halo2_gadgets::utilities::reduction::le_words(TEST_PKD))
 +                .transpose_array();
 +            let (public, boundary) = layouter.assign_region(
@@ -269,13 +389,15 @@
 +                        || Value::known(Fp::from(u64::from(TEST_BOUNDARY))),
 +                    )?;
 +                    // The binary circuit binds this cell to the borrow of
-+                    // position minus boundary, which must be clear.
++                    // position minus boundary on a signed spend, which must
++                    // be clear.
 +                    region.assign_advice_from_constant(
 +                        || "no borrow",
 +                        config.membership,
 +                        2 * FIELD_WORDS + 1,
 +                        Fp::from(0),
 +                    )?;
++                    signed.copy_advice(|| "mode", &mut region, config.membership, 2 * FIELD_WORDS + 2)?;
 +                    Ok((public, boundary))
 +                },
 +            )?;
@@ -287,15 +409,15 @@
          let rho_words = reduction.require_base_words(
              layouter.namespace(|| "canonical rho"),
              &words[RHO_WORD..PSI_WORD],
-@@ -573,6 +714,7 @@ impl InputNote {
+@@ -573,6 +793,7 @@ impl InputNote {
              layouter.namespace(|| "recovery root"),
              self.path.as_ref(),
              &value,
-+            authority,
++            signed,
          )?;
          Ok((nullifier, value))
      }
-@@ -587,6 +729,7 @@ impl OutputNote {
+@@ -587,6 +808,7 @@ impl OutputNote {
          mut layouter: impl Layouter<Fp>,
          nullifier: &Cell,
          hash: &Blake2bConfig,
@@ -303,7 +425,7 @@
      ) -> Result<(Cell, Cell), Error> {
          let Config {
              reduction, curve, ..
-@@ -601,13 +744,28 @@ impl OutputNote {
+@@ -601,13 +823,28 @@ impl OutputNote {
                  qr_preimage_from_parts(rseed, g_d, pk_d, value, rho)
              })
              .transpose_array();
@@ -313,7 +435,7 @@
              reduction,
              layouter.namespace(|| "ZIP 2005 output note hash"),
              &preimage,
-+            rcm_domain(authority),
++            RcmDomain::Fixed(rcm_domain(authority)),
          )?;
  
 +        if authority {
@@ -333,7 +455,7 @@
          // Bind the canonical rho absorbed by both PRFs to the corresponding input nullifier.
          let rho_words = reduction.require_base_words(
              layouter.namespace(|| "canonical output rho"),
-@@ -652,7 +810,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -652,7 +889,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
  
      fn without_witnesses(&self) -> Self {
          Self {
@@ -342,26 +464,39 @@
              inputs: core::array::from_fn(|_| InputNote {
                  note: Value::unknown(),
                  g_d: Value::unknown(),
-@@ -681,8 +839,8 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -681,8 +918,21 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
          config.input_hashes[0].load_table(&mut layouter)?;
          config.curve.load(&mut layouter)?;
          let instance = config.primary;
 -        let sk = self.sk.as_ref().map(|sk| *sk.to_bytes());
 -        let (nk, ivks) = derive_keys(&config, layouter.namespace(|| "shared keys"), sk)?;
 +        let fvk = self.fvk;
-+        let (nk, ivks) = derive_keys(&config, layouter.namespace(|| "shared keys"), fvk)?;
++        let mode = layouter.assign_region(
++            || "spend mode",
++            |mut region| {
++                region.assign_advice_from_instance(
++                    || "mode",
++                    instance,
++                    MODE_ROW,
++                    config.advices[0],
++                    0,
++                )
++            },
++        )?;
++        let (nk, ivks) =
++            derive_keys(&config, layouter.namespace(|| "shared keys"), fvk, &mode)?;
  
          let mut inputs = Vec::with_capacity(NOTES);
          let mut outputs = Vec::with_capacity(NOTES);
-@@ -693,6 +851,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -693,6 +943,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
                  &nk,
                  &ivks,
                  &config.input_hashes[index],
-+                index == AUTHORITY_INPUT,
++                (index == AUTHORITY_INPUT).then_some(&mode),
              )?;
              layouter.constrain_instance(nullifier.cell(), instance, NULLIFIER_ROW + index)?;
              inputs.push(value);
-@@ -702,6 +861,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -702,6 +953,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
                  layouter.namespace(|| format!("output {index}")),
                  &nullifier,
                  &config.output_hashes[index],
@@ -369,7 +504,7 @@
              )?;
              layouter.constrain_instance(commitment.cell(), instance, COMMITMENT_ROW + index)?;
              outputs.push(value);
-@@ -717,6 +877,11 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -717,6 +969,13 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
  /// Public inputs to the IronwoodJoinSplit circuit.
  struct Instance {
      /// The anchor of the rehashed commitment tree.
@@ -378,16 +513,19 @@
 +    pkd: [u64; FIELD_WORDS],
 +    /// The lowest tree position the authority input may have.
 +    boundary: u32,
++    /// Whether this is a signed spend. A setup spend opens `device_c`.
++    signed: bool,
      anchor: RecoveryAnchor,
      /// The nullifier of each input.
      nullifiers: [Nullifier; NOTES],
-@@ -745,6 +910,9 @@ impl Instance {
+@@ -745,6 +1004,10 @@ impl Instance {
              .collect();
  
          let mut instance = vec![Vec::new(); INSTANCE_COLUMNS];
 +        primary.extend(self.device_c.map(Fp::from));
 +        primary.extend(self.pkd.map(Fp::from));
 +        primary.push(Fp::from(u64::from(self.boundary)));
++        primary.push(Fp::from(u64::from(self.signed)));
          instance[PRIMARY_COLUMN] = primary;
          instance[SIGHASH_COLUMN] = sighash;
          instance[BALANCE_COLUMN] = vec![encode_balance(self.value_balance)];
@@ -404,6 +542,23 @@
      blinding: &[u8; KEY_BYTES],
 --- a/src/circuit/recovery/note.rs
 +++ b/src/circuit/recovery/note.rs
+@@ -20,14 +20,14 @@ use crate::{
+ };
+ 
+ use halo2_gadgets::{
+-    blake2b::{Blake2bConfig, Blake2bHasher, NIBBLES},
++    blake2b::{Blake2bConfig, Blake2bHasher, NIBBLES, NIBBLES_PER_BYTE},
+     ecc::chip::{CompleteCurveConfig, EccPoint},
+     utilities::reduction::{CanonicalWords, CheckedBit, CheckedWord, ReductionConfig},
+ };
+ 
+ use super::{
+     commit_bases, pallas,
+-    prf_expand::{prf_expand, PSI_DOMAIN},
++    prf_expand::{prf_expand, prf_expand_with, PSI_DOMAIN},
+     Cell, Fp, Scalar, FIELD_BYTES, FIELD_WORDS, WORD_BITS, WORD_BYTES,
+ };
+ 
 @@ -35,9 +35,9 @@ use super::{
  // the note: `g_d`, `pk_d`, the value, `rho` and `psi`. `RandomSeed::rcm_v3` hashes the
  // same bytes.
@@ -417,7 +572,7 @@
  const PSI_OFFSET: usize = RHO_OFFSET + FIELD_BYTES;
  pub(super) const PREIMAGE_BYTES: usize = PSI_OFFSET + FIELD_BYTES;
  
-@@ -49,21 +49,28 @@ pub(super) const VALUE_WORD: usize = RHO_WORD - 1;
+@@ -49,21 +49,36 @@ pub(super) const VALUE_WORD: usize = RHO_WORD - 1;
  pub(super) const POINT_BITS: usize = FIELD_WORDS * WORD_BITS;
  
  /// The note encoding, the canonical limbs of its `psi`, and the limbs of `rcm`.
@@ -428,6 +583,14 @@
 +    CanonicalWords<Scalar>,
 +    Vec<CheckedWord>,
 +);
++
++/// The `PRF^expand` domain of a note's `rcm`.
++pub(super) enum RcmDomain<'a> {
++    /// A byte that the statement fixes.
++    Fixed(u8),
++    /// A cell that holds the byte, for a note whose kind the statement selects.
++    Chosen(&'a Cell),
++}
  
  /// Derive `psi` and the quantum-recoverable `rcm`, the blinding scalar of the note
  /// commitment, from the preimage of `rcm`.
@@ -442,14 +605,14 @@
      reduction: &ReductionConfig,
      mut layouter: impl Layouter<Fp>,
      preimage: &[Value<u8>; PREIMAGE_BYTES],
-+    rcm_domain: u8,
++    rcm_domain: RcmDomain<'_>,
  ) -> Result<NoteHashLimbs, Error> {
 -    let (digest, psi_digest, note_words) = layouter.assign_region(
-+    let (digest, psi_digest, note_words, rseed_words) = layouter.assign_region(
++    let (digest, psi_digest, note_words, rseed_words, chosen) = layouter.assign_region(
          || "ZIP 2005 BLAKE2b",
          |mut region| {
              let mut hasher = Blake2bHasher::new(hash, &mut region)?;
-@@ -77,13 +84,15 @@ pub(super) fn note_hash_limbs(
+@@ -77,15 +92,34 @@ pub(super) fn note_hash_limbs(
                  .iter()
                  .map(|word| hasher.pack(word))
                  .collect::<Result<Vec<_>, _>>()?;
@@ -460,7 +623,18 @@
 -                &[&note],
 -            )?;
 -            Ok((digest, psi_digest, note_words))
-+            let digest = prf_expand(&mut hasher, &rseed, rcm_domain, &[&note])?;
++            let (domain, chosen) = match rcm_domain {
++                RcmDomain::Fixed(byte) => (hasher.constant_byte(byte), None),
++                RcmDomain::Chosen(cell) => {
++                    // The byte's two range-checked nibbles pack to the cell.
++                    let byte = cell.value().map(|byte| byte.to_repr()[0]);
++                    let nibbles: [_; NIBBLES_PER_BYTE] =
++                        hasher.assign_preimage(&[byte])?.try_into().unwrap();
++                    let packed = hasher.pack(&nibbles)?;
++                    (nibbles, Some((packed, cell)))
++                }
++            };
++            let digest = prf_expand_with(&mut hasher, &rseed, &domain, &[&note])?;
 +            // Key-in-note probe: the seed as words, for the binary tag check.
 +            let rseed_words = rseed
 +                .as_chunks::<NIBBLES>()
@@ -468,11 +642,19 @@
 +                .iter()
 +                .map(|word| hasher.pack(word))
 +                .collect::<Result<Vec<_>, _>>()?;
-+            Ok((digest, psi_digest, note_words, rseed_words))
++            Ok((digest, psi_digest, note_words, rseed_words, chosen))
          },
      )?;
++    if let Some((packed, cell)) = chosen {
++        layouter.assign_region(
++            || "bind the chosen rcm domain",
++            |mut region| region.constrain_equal(packed.cell(), cell.cell()),
++        )?;
++    }
      let derived_psi =
-@@ -99,7 +108,7 @@ pub(super) fn note_hash_limbs(
+         reduction.reduce::<Fp>(layouter.namespace(|| "Pallas base reduction"), &psi_digest)?;
+     layouter.assign_region(
+@@ -99,7 +133,7 @@ pub(super) fn note_hash_limbs(
      )?;
      let rcm =
          reduction.reduce::<Scalar>(layouter.namespace(|| "Pallas scalar reduction"), &digest)?;
@@ -481,7 +663,7 @@
  }
  
  /// The preimage of the `rcm` of a note, which [`RandomSeed::rcm_v3`] hashes.
-@@ -258,11 +267,12 @@ mod tests {
+@@ -258,11 +292,12 @@ mod tests {
              mut layouter: impl Layouter<Fp>,
          ) -> Result<(), Error> {
              hash.load_table(&mut layouter)?;
@@ -491,20 +673,46 @@
                  &reduction,
                  layouter.namespace(|| "QR note hash"),
                  &self.preimage,
-+                ZIP2005_ORCHARD_QR_RCM_DOMAIN_SEPARATOR,
++                RcmDomain::Fixed(ZIP2005_ORCHARD_QR_RCM_DOMAIN_SEPARATOR),
              )?;
              for (index, word) in rcm.iter().enumerate() {
                  layouter.constrain_instance(word.cell(), instance, index)?;
+--- a/src/circuit/recovery/prf_expand.rs
++++ b/src/circuit/recovery/prf_expand.rs
+@@ -41,11 +41,22 @@ pub(super) fn prf_expand(
+     key: &[CheckedNibble],
+     domain: u8,
+     inputs: &[&[CheckedNibble]],
++) -> Result<[CheckedWord; DIGEST_WORDS], Error> {
++    let domain = hasher.constant_byte(domain);
++    prf_expand_with(hasher, key, &domain, inputs)
++}
++
++/// [`prf_expand`] with the nibbles of a domain byte that the caller constrains.
++pub(super) fn prf_expand_with(
++    hasher: &mut Blake2bHasher<'_, '_>,
++    key: &[CheckedNibble],
++    domain: &[CheckedNibble; NIBBLES_PER_BYTE],
++    inputs: &[&[CheckedNibble]],
+ ) -> Result<[CheckedWord; DIGEST_WORDS], Error> {
+     // Every key that the circuit expands is 32 bytes: `sk`, `rseed` or a `rivk`.
+     assert_eq!(key.len(), KEY_BYTES * NIBBLES_PER_BYTE);
+     let mut message = key.to_vec();
+-    message.extend_from_slice(&hasher.constant_byte(domain));
++    message.extend_from_slice(domain);
+     for input in inputs {
+         message.extend_from_slice(input);
+     }
 --- a/src/circuit/recovery/proof.rs
 +++ b/src/circuit/recovery/proof.rs
 @@ -33,6 +33,10 @@ const BALANCE_BITS: u8 = i64::BITS as u8;
  /// BLAKE2b PRFexpand. Reserve room for the compact Recovery proof masks
  /// in the 2^22-bit commitment domain.
  const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
-+/// Key-in-note probe: with today's 3,900 the arithmetic bits run just past
-+/// the 43rd opening column. Twenty fewer membership word additions keep the
-+/// witness at 43 columns.
-+const PROBE_HASH_WORD_BUDGETS: [usize; 2] = [3_880, RECOVERY_HASH_WORD_BUDGETS[1]];
++/// Key-in-note probe: with today's 3,900 the arithmetic bits run about
++/// 32,300 past the 43rd opening column. Each membership word addition is
++/// about 69 of them, so 470 fewer keep the witness at 43 columns.
++const PROBE_HASH_WORD_BUDGETS: [usize; 2] = [3_430, RECOVERY_HASH_WORD_BUDGETS[1]];
  
  /// BEEP parameters for every Recovery proof: compact masking for zero knowledge,
  /// with Johnson slacks that sample 37 and 28 codeword rows.
@@ -521,12 +729,46 @@
          )?;
          std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
          let key = HinokiKey::from_circuit_with_separated_binary(
-@@ -248,6 +254,8 @@ fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
+@@ -152,7 +158,8 @@ impl RecoveryKey {
+         if !self.check_instance(instances) {
+             return Err("invalid Recovery public inputs".into());
+         }
+-        let inputs = witness_inputs(&self.recipe, circuit, paths)?;
++        let signed = instances[PRIMARY_COLUMN][super::MODE_ROW] == Fp::from(1);
++        let inputs = witness_inputs(&self.recipe, circuit, paths, signed)?;
+         self.key
+             .prove_circuit_with_binary(circuit, instances, &inputs)
+     }
+@@ -208,18 +215,20 @@ impl RecoveryKey {
+     }
+ }
+ 
++/// The binary witness of a spend. `signed` is its public mode bit.
+ fn witness_inputs<const BINARY_BLAKE2B: bool>(
+     recipe: &binary::Recipe,
+     circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
+     paths: &[RecoveryPath; NOTES],
++    signed: bool,
+ ) -> Result<Vec<bool>, String> {
+     let preimages = if BINARY_BLAKE2B {
+-        preimages::capture(circuit)?
++        preimages::capture(circuit, signed)?
+     } else {
+         Vec::new()
+     };
+     recipe
+-        .witness_inputs(paths, &preimages)
++        .witness_inputs(paths, &preimages, signed)
+         .map_err(String::from)
+ }
+ 
+@@ -248,6 +257,9 @@ fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
  fn instance_shape() -> InstanceShape {
      let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
      columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
 +    columns[PRIMARY_COLUMN].extend([InstanceValue::Unsigned(64); super::C_WORDS + super::FIELD_WORDS]);
 +    columns[PRIMARY_COLUMN].push(InstanceValue::Unsigned(super::POSITION_BITS as u8));
++    columns[PRIMARY_COLUMN].push(InstanceValue::Unsigned(super::MODE_BITS));
      for row in ROOT_ROW..ROOT_ROW + ROOT_LIMBS {
          columns[PRIMARY_COLUMN][row] =
              InstanceValue::Unsigned((ROOT_LIMB_BYTES * u8::BITS as usize) as u8);
@@ -576,18 +818,35 @@
      let circuit = builder.circuit.build();
      let recipe = Recipe {
          input_count: circuit.input_count(),
-@@ -145,9 +147,20 @@ impl Recipe {
+@@ -106,10 +108,12 @@ pub(super) fn compile_with(
+ 
+ impl Recipe {
+     /// Encode inputs without rebuilding, pruning, or otherwise changing gates.
++    /// `signed` is the spend's mode bit, which only the key-in-note gates read.
+     pub(super) fn witness_inputs(
+         &self,
+         paths: &[RecoveryPath; NOTES],
+         hash_preimages: &[Vec<u8>],
++        signed: bool,
+     ) -> Result<Vec<bool>, &'static str> {
+         if hash_preimages.len() != self.hash_bytes.len()
+             || hash_preimages
+@@ -145,9 +149,24 @@ impl Recipe {
                  .iter()
                  .flat_map(|message| message_bits(message)),
          );
 +        if self.extra_inputs == super::keystone_probe::NOTE_INPUT_BITS {
-+            // Key-in-note probe: the keys that the commitment `C` absorbs after
-+            // its blinding and domain byte, then the public key digest, the
-+            // boundary, and the bytes the authority output's tag commits to.
++            // Key-in-note probe: the keys and `extra` that the commitment `C`
++            // absorbs after its blinding and domain byte, then the mode, the
++            // public key digest, the first input's seed, the boundary, and
++            // the bytes a signed spend's authority output commits to.
 +            use super::super::{KEY_BYTES, TEST_BOUNDARY, TEST_PKD, TEST_X};
-+            let keys = &hash_preimages[0][KEY_BYTES + 1..][..3 * FIELD_BYTES];
++            use super::preimages::FIRST_INPUT_PSI;
++            let keys = &hash_preimages[0][KEY_BYTES + 1..][..4 * FIELD_BYTES];
 +            inputs.extend(message_bits(keys));
++            inputs.push(signed);
 +            inputs.extend(message_bits(&TEST_PKD));
++            inputs.extend(message_bits(&hash_preimages[FIRST_INPUT_PSI][..KEY_BYTES]));
 +            inputs.extend(message_bits(&TEST_BOUNDARY.to_le_bytes()));
 +            inputs.extend(message_bits(&TEST_X));
 +        }
@@ -598,7 +857,7 @@
              state ^= state << 13;
              state ^= state >> 7;
              state ^= state << 17;
-@@ -199,10 +212,12 @@ impl Builder {
+@@ -199,10 +218,12 @@ impl Builder {
          )
      }
  
@@ -612,7 +871,7 @@
          assert_eq!(FIELD_BITS, CANONICAL_BITS + 1);
          let mut leaf = Vec::with_capacity(blake3::BLOCK_LEN * u8::BITS as usize);
          for cell in leaf_cells {
-@@ -215,8 +230,10 @@ impl Builder {
+@@ -215,8 +236,10 @@ impl Builder {
          let leaf =
              array::from_fn(|word| array::from_fn(|bit| leaf[word * WORD_BITS + bit].clone()));
          let mut digest = derive_key_block(&mut self.circuit, LEAF_CONTEXT, &leaf)?;
@@ -623,7 +882,7 @@
              let sibling: [Word; CV_WORDS] = array::from_fn(|_| self.input_word());
              let pairs: [(Word, Word); CV_WORDS] =
                  array::from_fn(|i| self.children(&direction, &digest[i], &sibling[i]));
-@@ -227,7 +244,7 @@ impl Builder {
+@@ -227,7 +250,7 @@ impl Builder {
              }
              digest = derive_key_block(&mut self.circuit, &node_context(level), &block)?;
          }
@@ -632,7 +891,7 @@
      }
  }
  
-@@ -276,7 +293,7 @@ mod tests {
+@@ -276,7 +299,7 @@ mod tests {
              let mut root_slots = Vec::new();
              for note in 0..NOTES {
                  let cells = array::from_fn(|coordinate| (LEAF_COLUMN, note * LEAF_FIELDS + coordinate));
@@ -652,13 +911,14 @@
  
  use super::super::tree::{node_context, DEPTH};
  use super::bonsai_probe::{self, PUBLIC_KEY_BYTES, SIGNATURE_BYTES};
-@@ -28,6 +28,87 @@ pub enum KeystoneExtra {
+@@ -28,6 +28,122 @@ pub enum KeystoneExtra {
      Batch,
      /// Unmodified JoinSplit.
      Plain,
-+    /// Key in the note: the first input's seed carries a public key digest
-+    /// under a digest of the spending keys, its tree position isn't below a
-+    /// public boundary, and the first output's seed is tagged the same way.
++    /// Key in the note: on a signed spend the first input's seed carries a
++    /// public key digest under a digest of the spending keys, and its tree
++    /// position isn't below a public boundary. The first output's seed is
++    /// always tagged the same way.
 +    Note,
 +}
 +
@@ -666,9 +926,11 @@
 +const DIGEST_BITS: usize = 256;
 +/// Bits bound to one 64-bit field cell.
 +const LIMB_BITS: usize = 64;
-+/// Input bits the key-in-note gates allocate: three keys, the public key
-+/// digest, the boundary, and the bytes the authority output's tag commits to.
-+pub(super) const NOTE_INPUT_BITS: usize = (3 + 1 + 1) * DIGEST_BITS + super::super::POSITION_BITS;
++/// Input bits the key-in-note gates allocate: three keys, `extra`, the mode,
++/// the public key digest, the first input's seed, the boundary, and the bytes
++/// a signed spend's authority output commits to.
++pub(super) const NOTE_INPUT_BITS: usize =
++    (3 + 1 + 1 + 1 + 1) * DIGEST_BITS + super::super::POSITION_BITS + 1;
 +
 +/// One BLAKE3 block from two 256-bit halves, as sixteen 32-bit words.
 +fn pair(left: &[BinaryWire], right: &[BinaryWire]) -> [[BinaryWire; 32]; 16] {
@@ -688,11 +950,31 @@
 +    Ok(())
 +}
 +
++/// Each bit of `clear` where `bit` is clear, and of `set` where it is set.
++fn choose(
++    g: &mut BinaryCircuitBuilder,
++    bit: &BinaryWire,
++    clear: &[BinaryWire],
++    set: &[BinaryWire],
++) -> Result<Vec<BinaryWire>, &'static str> {
++    clear
++        .iter()
++        .zip(set)
++        .map(|(clear, set)| {
++            // One slot each, so that a cell can bind the result.
++            let differ = g.xor(clear, set)?;
++            g.assign(clear.clone(), Some([differ, bit.clone()]))
++        })
++        .collect()
++}
++
 +/// The key-in-note gates: `kd` from the three keys (two compressions), the
-+/// authority input's tag over `kd` and the public key digest, the check that
-+/// `position` isn't below the public boundary, and the authority output's
-+/// tag over `kd` and free bytes. `cells` are the tag cells in synthesis
-+/// order, and `position` is the authority input's, from the leaf level up.
++/// tag over `kd` and the public key digest, the borrow of `position` minus
++/// the public boundary, and the authority output's tag. On a signed spend the
++/// first input's seed is the first tag, the borrow is clear, and the output's
++/// tag is over `kd` and free bytes. On a setup spend the output's tag is over
++/// `kd` and `extra`. `cells` are the tag cells in synthesis order, and
++/// `position` is the first input's, from the leaf level up.
 +fn add_note(
 +    g: &mut BinaryCircuitBuilder,
 +    cells: &[CellAddress],
@@ -704,10 +986,11 @@
 +    // 44 of 64 columns and added binary slots.
 +    *g = core::mem::take(g).with_word_additions(0, 0);
 +    let (key_cells, cells) = cells.split_at(3 * FIELD_WORDS);
++    let (extra_cells, cells) = cells.split_at(FIELD_WORDS);
 +    let (pkd_cells, cells) = cells.split_at(FIELD_WORDS);
 +    let (input_seed, cells) = cells.split_at(FIELD_WORDS);
-+    let ([boundary_cell, borrow_cell], output_seed) = cells.split_at(2) else {
-+        return Err("expected the boundary and borrow cells");
++    let ([boundary_cell, borrow_cell, mode_cell], output_seed) = cells.split_at(3) else {
++        return Err("expected the boundary, borrow and mode cells");
 +    };
 +
 +    let keys = inputs(g, 3 * DIGEST_BITS, count)?;
@@ -715,10 +998,18 @@
 +    let inner = derive_key_block(g, KD_INNER_CONTEXT, &pair(&keys[..DIGEST_BITS], &keys[DIGEST_BITS..2 * DIGEST_BITS]))?;
 +    let kd = derive_key_block(g, KD_CONTEXT, &pair(inner.as_flattened(), &keys[2 * DIGEST_BITS..]))?;
 +
++    let extra = inputs(g, DIGEST_BITS, count)?;
++    bind_limbs(g, extra_cells, &extra)?;
++    let signed = inputs(g, 1, count)?.remove(0);
++    g.bind(*mode_cell, core::slice::from_ref(&signed))?;
 +    let pkd = inputs(g, DIGEST_BITS, count)?;
 +    bind_limbs(g, pkd_cells, &pkd)?;
 +    let tag = derive_key_block(g, TAG_CONTEXT, &pair(kd.as_flattened(), &pkd))?;
-+    bind_limbs(g, input_seed, tag.as_flattened())?;
++    // The seed cells hold the tag on a signed spend. On a setup spend they
++    // hold these free bits, so the seed is the prover's choice.
++    let free = inputs(g, DIGEST_BITS, count)?;
++    let seed = choose(g, &signed, &free, tag.as_flattened())?;
++    bind_limbs(g, input_seed, &seed)?;
 +
 +    assert_eq!(position.len(), POSITION_BITS);
 +    let boundary = inputs(g, POSITION_BITS, count)?;
@@ -731,16 +1022,19 @@
 +        let flip = g.xor(&borrow, boundary)?;
 +        borrow = g.assign(borrow, Some([differ, flip]))?;
 +    }
-+    // The cell holds zero, so the position isn't below the boundary.
-+    g.bind(*borrow_cell, &[borrow])?;
++    // The cell holds zero, so a signed spend's position isn't below the
++    // boundary.
++    let below = g.and(&borrow, &signed)?;
++    g.bind(*borrow_cell, &[below])?;
 +
-+    let x = inputs(g, DIGEST_BITS, count)?;
++    let free = inputs(g, DIGEST_BITS, count)?;
++    let x = choose(g, &signed, &extra, &free)?;
 +    let tag = derive_key_block(g, TAG_CONTEXT, &pair(kd.as_flattened(), &x))?;
 +    bind_limbs(g, output_seed, tag.as_flattened())
  }
  
  /// Allocate `n` fresh input bits, counting them.
-@@ -37,8 +118,20 @@ fn inputs(g: &mut BinaryCircuitBuilder, n: usize, count: &mut usize) -> Result<V
+@@ -37,8 +153,20 @@ fn inputs(g: &mut BinaryCircuitBuilder, n: usize, count: &mut usize) -> Result<V
  }
  
  /// Add the chosen spend-side gates and return how many inputs they allocated.
@@ -773,10 +1067,10 @@
  };
  use super::preimages;
  
-+/// Three key encodings, the public key digest, and the seeds of the authority
-+/// input and the authority output, as 64-bit words, plus the boundary and
-+/// the borrow of its comparison.
-+pub(super) const TAG_CELLS: usize = (3 + 1 + 1 + 1) * super::super::FIELD_WORDS + 2;
++/// Three key encodings, `extra`, the public key digest, and the seeds of the
++/// first input and the authority output, as 64-bit words, plus the boundary,
++/// the borrow of its comparison and the mode bit.
++pub(super) const TAG_CELLS: usize = (3 + 1 + 1 + 1 + 1) * super::super::FIELD_WORDS + 3;
  /// Each membership leaf hashes the commitment and rho.
  pub(super) const LEAF_FIELDS: usize = 2;
  
@@ -829,7 +1123,7 @@
      prf_expand::{ASK_DOMAIN, INTERNAL_RIVK_DOMAIN, LEGACY_RIVK_DOMAIN, NK_DOMAIN, PSI_DOMAIN},
      IronwoodJoinSplit, FIELD_BYTES, KEY_BYTES, NOTES,
  };
-@@ -22,7 +22,7 @@ use super::super::{
+@@ -22,9 +22,11 @@ use super::super::{
  /// The domain separator occupies one byte immediately after a PRF key.
  const DOMAIN_BYTES: usize = 1;
  /// `ask`, `nk`, external `rivk`, and internal `rivk` are shared by all notes.
@@ -837,8 +1131,12 @@
 +const SHARED_KEY_CALLS: usize = 2;
  /// Each input and output note derives `psi` and `rcm`.
  const CALLS_PER_NOTE: usize = 2;
++/// The `psi` call of the first input, whose key is that note's seed.
++pub(super) const FIRST_INPUT_PSI: usize = SHARED_KEY_CALLS;
  /// Every action has one input and one output note.
-@@ -39,6 +39,7 @@ const PSI_PREIMAGE_BYTES: usize = KEY_PREIMAGE_BYTES + FIELD_BYTES;
+ const NOTES_PER_ACTION: usize = 2;
+ /// Every call is present even when an input or output has zero value.
+@@ -39,6 +41,7 @@ const PSI_PREIMAGE_BYTES: usize = KEY_PREIMAGE_BYTES + FIELD_BYTES;
  /// The exact call lengths, in synthesis order, independent of witness values.
  pub(super) fn lengths() -> [usize; CALLS] {
      let mut lengths = [KEY_PREIMAGE_BYTES; CALLS];
@@ -846,9 +1144,16 @@
      lengths[SHARED_KEY_CALLS - 1] = INTERNAL_PREIMAGE_BYTES;
      for note in lengths[SHARED_KEY_CALLS..].chunks_exact_mut(CALLS_PER_NOTE) {
          note[0] = PSI_PREIMAGE_BYTES;
-@@ -57,42 +58,37 @@ pub(super) fn lengths() -> [usize; CALLS] {
+@@ -53,46 +56,43 @@ pub(super) fn lengths() -> [usize; CALLS] {
+ /// bytes from reduced digest words, or run a second circuit synthesis. In
+ /// particular, output `rho` comes from the output witness, not from recomputing
+ /// the corresponding nullifier: the arithmetic relation must check their equality.
+-/// A missing witness is an error, never a reason to omit a call.
++/// A missing witness is an error, never a reason to omit a call. `signed` is
++/// the spend's mode, which picks the `rcm` domain of the first input.
  pub(super) fn capture<const BINARY_BLAKE2B: bool>(
      circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
++    signed: bool,
  ) -> Result<Vec<Vec<u8>>, &'static str> {
 -    let sk = known(circuit.sk.as_ref())?;
 -    let mut preimages = Vec::with_capacity(CALLS);
@@ -878,7 +1183,7 @@
          ));
 -        preimages.push(qr_preimage(input).to_vec());
 +        let mut rcm = qr_preimage(input).to_vec();
-+        rcm[DOMAIN_OFFSET] = rcm_domain(index == AUTHORITY_INPUT);
++        rcm[DOMAIN_OFFSET] = rcm_domain(signed && index == AUTHORITY_INPUT);
 +        preimages.push(rcm);
  
          let rseed = known(output.rseed.as_ref())?;
@@ -982,17 +1287,47 @@
  /// Nonzero input values under the external and internal address scopes.
  pub(super) const FIXTURE_INPUTS: [u64; NOTES] = [9, 5];
  /// Output values whose sum leaves a signed net balance of one.
-@@ -73,51 +116,76 @@ pub(super) fn fixture_with_output_rho(
+@@ -32,6 +75,10 @@ pub(super) const FIXTURE_OUTPUTS: [u64; NOTES] = [7, 6];
+ pub(super) const FIXTURE_BALANCE: i64 = 1;
+ /// A fixed digest: the proof binds it through the transcript.
+ const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
++/// Tree position of a setup spend's first input, which is below the boundary.
++const SETUP_POSITION: u32 = 1;
++/// A public `C` that the keys don't open.
++const NO_C: [u64; super::C_WORDS] = [0; super::C_WORDS];
+ 
+ /// The join-split of the pinned proof, with an input under each address scope.
+ pub(super) fn join_split_fixture() -> (IronwoodJoinSplit, Instance) {
+@@ -73,51 +120,106 @@ pub(super) fn fixture_with_output_rho(
      let (sk, first, _, _) = base(&mut runner, inputs[0]);
      let (_, second, _, _) = base(&mut runner, inputs[1]);
      let fvk = FullViewingKey::from(&sk);
 +    // Key-in-note probe: authority seeds are tags of the spending keys.
-+    // `NOTE_BREAK` breaks one rule, so the proof must fail: `input` or
-+    // `output0` swaps a tag for another, `boundary` puts the authority input
-+    // one position below the boundary, and `domain` puts it in the tree as an
-+    // ordinary note.
++    // `NOTE_MODE=setup` builds a setup spend: an ordinary first input below
++    // the boundary, and a public `C` the keys open. Otherwise the spend is
++    // signed: the first input is an authority note and `C` is `NO_C`.
++    // `NOTE_BREAK` breaks one rule, so the proof must fail. On either spend
++    // `output0` swaps the output's tag for another. On a signed spend `input`
++    // does that to the input, `boundary` puts it one position below the
++    // boundary, `domain` puts it in the tree as an ordinary note that keeps
++    // its tag, and `ordinary` makes it an ordinary note with a free seed. On
++    // a setup spend `c` makes the public `C` one the keys don't open,
++    // `extra` tags the output with bytes other than the binding proof's
++    // `extra`, and `authority` puts the first input in the tree as an
++    // authority note.
 +    let kd = super::key_digest(&fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap());
++    let signed = match std::env::var("NOTE_MODE").as_deref() {
++        Ok("setup") => false,
++        Ok("signed") | Err(_) => true,
++        Ok(other) => panic!("unknown NOTE_MODE {other}"),
++    };
 +    let broken = std::env::var("NOTE_BREAK").unwrap_or_default();
++    // Whether the first input's seed is a tag.
++    let tagged_input = if signed {
++        broken != "ordinary"
++    } else {
++        broken == "authority"
++    };
 +    let tag = |site: &str, x: &[u8; 32]| {
 +        let x = if broken == site { [0xbd; 32] } else { *x };
 +        super::note_tag(&kd, &x)
@@ -1000,7 +1335,7 @@
      let scopes = [Scope::External, Scope::Internal];
      let notes: [Note; NOTES] = core::array::from_fn(|index| {
          let note = [&first, &second][index];
-+        let seed = if index == AUTHORITY_INPUT {
++        let seed = if tagged_input && index == AUTHORITY_INPUT {
 +            RandomSeed::from_bytes(tag("input", &super::TEST_PKD), &note.rho()).unwrap()
 +        } else {
 +            *note.rseed()
@@ -1018,15 +1353,19 @@
  
 +    let leaves: [LegacyLeaf; NOTES] = core::array::from_fn(|index| {
 +        let mut leaf = LegacyLeaf::from(&notes[index]);
-+        if index == AUTHORITY_INPUT && broken != "domain" {
++        if tagged_input && index == AUTHORITY_INPUT && broken != "domain" {
 +            leaf.cmx = authority_cmx(&notes[index]);
 +        }
 +        leaf
 +    });
-+    // The other input's note fills every position below the authority note,
++    // The other input's note fills every position below the first input's,
 +    // so it is older than the boundary.
 +    let other = NOTES - 1 - AUTHORITY_INPUT;
-+    let before = TEST_BOUNDARY - u32::from(broken == "boundary");
++    let before = if signed {
++        TEST_BOUNDARY - u32::from(broken == "boundary")
++    } else {
++        SETUP_POSITION
++    };
 +    let positions: [u32; NOTES] =
 +        core::array::from_fn(|index| if index == AUTHORITY_INPUT { before } else { 0 });
      let tree = RecoveryTree::build(
@@ -1050,7 +1389,8 @@
 -                leaf: leaf.encoded(),
 -            }
 +    let nullifiers: [Nullifier; NOTES] = core::array::from_fn(|index| {
-+        if index == AUTHORITY_INPUT {
++        // The statement opens a signed spend's first input as an authority note.
++        if signed && index == AUTHORITY_INPUT {
 +            authority_nullifier(&notes[index], &fvk)
          } else {
 -            let position = inputs[..index].iter().filter(|&&value| value != 0).count() as u32;
@@ -1076,20 +1416,31 @@
          let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
 -        let seed = RandomSeed::from_bytes(*note.rseed().as_bytes(), &rho).unwrap();
 +        let seed = if index == AUTHORITY_OUTPUT {
-+            RandomSeed::from_bytes(tag("output0", &super::TEST_X), &rho).unwrap()
++            // A setup spend's tag commits to the binding proof's `extra`.
++            let x = if signed || broken == "extra" {
++                &super::TEST_X
++            } else {
++                &super::TEST_EXTRA
++            };
++            RandomSeed::from_bytes(tag("output0", x), &rho).unwrap()
 +        } else {
 +            RandomSeed::from_bytes(*note.rseed().as_bytes(), &rho).unwrap()
 +        };
          Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
      });
      let output_notes = notes_out.each_ref().map(|note| {
-@@ -132,14 +200,23 @@ pub(super) fn fixture_with_output_rho(
+@@ -132,14 +234,28 @@ pub(super) fn fixture_with_output_rho(
          }
      });
      let instance = Instance {
-+        device_c: super::binding::commitment_words(&sk,&super::TEST_EXTRA,&super::TEST_R),
++        device_c: if signed || broken == "c" {
++            NO_C
++        } else {
++            super::binding::commitment_words(&sk, &super::TEST_EXTRA, &super::TEST_R)
++        },
 +        pkd: halo2_gadgets::utilities::reduction::le_words(super::TEST_PKD),
 +        boundary: TEST_BOUNDARY,
++        signed,
          anchor: tree.anchor(),
          nullifiers,
 -        commitments: notes_out.each_ref().map(|note| note.commitment().into()),
@@ -1109,7 +1460,7 @@
          inputs: input_notes,
          outputs: output_notes,
      };
-@@ -214,6 +291,22 @@ impl RecoveryBenchmarkFixture {
+@@ -214,6 +330,27 @@ impl RecoveryBenchmarkFixture {
          }
      }
  
@@ -1128,6 +1479,11 @@
 +            changed[super::PRIMARY_COLUMN][super::BOUNDARY_ROW] += step;
 +            assert!(!self.key.verify_instances(&changed, proof));
 +        }
++        // And for the other mode.
++        let mut changed = self.instances.clone();
++        let mode = &mut changed[super::PRIMARY_COLUMN][super::MODE_ROW];
++        *mode = Fp::from(1) - *mode;
++        assert!(!self.key.verify_instances(&changed, proof));
 +    }
      /// Arithmetic opening columns and total columns in the commitment grid.
      pub fn opening_columns(&self) -> (usize, usize) {

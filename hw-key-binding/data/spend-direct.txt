@@ -1,8 +1,8 @@
-keystone Plain: binary slots 1276285
-sample plain 0 321.775 74.889 63194
-sample plain 1 318.881 74.530 63162
-sample plain 2 314.746 74.619 63066
-sample plain 3 325.669 74.848 63194
-sample plain 4 327.096 74.659 62618
-sample plain 5 320.166 74.537 63450
-plain: packed_words 32768 columns 43/64 prove 320 ms verify 75 ms proof 63162 B
+keystone Plain: binary slots 1276035
+sample plain 0 351.553 74.456 62746
+sample plain 1 328.411 74.053 62522
+sample plain 2 308.021 73.908 62842
+sample plain 3 317.488 74.034 62202
+sample plain 4 328.724 74.031 62842
+sample plain 5 309.089 74.244 61434
+plain: packed_words 32768 columns 43/64 prove 317 ms verify 74 ms proof 62522 B

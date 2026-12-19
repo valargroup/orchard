@@ -47,33 +47,50 @@ adds a `CASES` selector to the bench.
 
 - `direct.patch` (`CASES=plain`): prove every spend. The JoinSplit takes
   `ak`, `nk` and `rivk_ext` as witnesses in place of deriving them from `sk`,
-  and checks they open a public `C`. Output in `../data/spend-direct.txt`.
+  requires each to be canonical (`ak` and `nk` below `q_P`, `rivk_ext` below
+  `r_P`), and checks they open a public `C`. Output in
+  `../data/spend-direct.txt`.
 - `linked.patch` (`CASES=batch`): register once with one-use keys checked
   outside the proof. The JoinSplit opens a private `C`, proves it sits in a
   depth-32 registry, and proves a public key digest sits in a depth-8 tree
   whose root is inside `C`. Output in `../data/spend-linked.txt`.
 - `note.patch` (`CASES=note`): key in the note, the hardware-wallet spend.
   It is `direct.patch`'s JoinSplit plus rules on an authority note, a note
-  whose seed carries a signing key. `kd` is two BLAKE3 compressions over
-  `ak`, `nk` and `rivk_ext`. The first input's `rseed` must be the BLAKE3 tag
-  of `kd` and a public key digest (four more public words), its root is
-  compared with the anchor whatever its value, and its tree position must
-  not be below a public boundary (one more public word). The first output's
-  `rseed` must be a tag of `kd` and 32 free bytes. Both of those notes derive
-  `rcm` under a placeholder authority domain in place of ZIP 2005's, so an
-  ordinary note can't be opened as one. The second input and output are
-  ordinary notes. It still opens `C`, so one circuit sizes both the setup
-  spend and the signed spend. Not built: the signature check by nodes, and a
-  switch between the two kinds of spend. Output in `../data/spend-note.txt`.
+  whose seed carries a signing key, and a public mode bit (one more public
+  word) that picks between two kinds of spend under one key. `kd` is two
+  BLAKE3 compressions over `ak`, `nk` and `rivk_ext`.
+
+  On a setup spend (mode 0) the keys must open the public `C`, the first
+  input is an ordinary note, and the first output's `rseed` must be the
+  BLAKE3 tag of `kd` and `extra`, the 32 bytes `C` commits to after the keys.
+  The device puts the digest of its first one-use key there.
+
+  On a signed spend (mode 1) `C` isn't opened. The first input's `rseed`
+  must be the tag of `kd` and a public key digest (four public words), its
+  root is compared with the anchor whatever its value, and its tree position
+  must not be below a public boundary (one public word). The first output's
+  `rseed` must be a tag of `kd` and 32 free bytes.
+
+  An authority note derives `rcm` with a placeholder first byte (`0xfd`) in
+  place of ZIP 2005's `0x0B`, so an ordinary note can't be opened as one and
+  an authority note can't be opened as an ordinary one. The second input and
+  output are always ordinary notes. Not built: the signature check by nodes,
+  and `SigHash` covering the mode bit. Output in `../data/spend-note.txt`.
 - `note-tagged.patch` (`CASES=tagged`): the alternative to the authority
   domain. Both outputs of today's JoinSplit, with keys still derived from
   `sk`, must have a tagged `rseed`. It fits 2^22 only with a smaller
   word-addition budget.
 
-  `NOTE_BREAK` builds a witness that breaks one rule, and proving fails:
-  `input` or `output0` for a wrong tag (and `output1` on `tagged`),
-  `boundary` for a first input below the boundary, and `domain` for a first
-  input that is in the tree as an ordinary note.
+  `NOTE_MODE=setup` builds a setup spend on `note`, and the default is a
+  signed spend. `NOTE_BREAK` builds a witness that breaks one rule, and
+  proving fails. On a signed spend: `input` or `output0` for a wrong tag,
+  `boundary` for a first input below the boundary, `domain` for a first
+  input that is in the tree as an ordinary note with a correct tag, and
+  `ordinary` for a first input that is a plain ordinary note. On a setup
+  spend: `c` for a public `C` the keys don't open, `output0` for a wrong
+  tag, `extra` for an output tagged with bytes other than `C`'s `extra`, and
+  `authority` for a first input that is in the tree as an authority note.
+  On `tagged`: `output0` and `output1`.
 - `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
   in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
   folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M
@@ -87,7 +104,9 @@ adds a `CASES` selector to the bench.
 timing bench and one heap bench that measure every variant the same way:
 medians of 10 proofs after a warm-up, and the key, proving and verifying
 heap. `../data/spend-uniform.md` holds the results and exact commands, plus
-native verify times for Bonsai, ML-DSA-44 and SLH-DSA-SHA2-128f.
+native verify times for Bonsai, ML-DSA-44 and SLH-DSA-SHA2-128f. Its design A
+row predates the canonical `rivk_ext` check. `../data/spend-note.txt` has A's
+figures with it.
 
 `../data/opening-profiles-2p18.csv` lists every opening profile
 `Policy::new` accepts at 2^18 packed words.

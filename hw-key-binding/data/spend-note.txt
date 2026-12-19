@@ -1,72 +1,118 @@
 Key-in-note spend probes, 2026-12-18.
 
 note.patch (CASES=note) and note-tagged.patch (CASES=tagged), each applied on
-keystone-spend.patch and originals.patch at 6700031f. "today" is that base with
+keystone-spend.patch and originals.patch at 325d4e2a. "today" is that base with
 CASES=plain, and "direct" is direct.patch with CASES=plain. One M3 Ultra core,
 Rust 1.97.1, -C target-cpu=native, RAYON_NUM_THREADS=1.
 
-note is direct.patch's JoinSplit plus, on the first input: its seed is the tag
-of kd and a public key digest, its rcm is derived under the authority domain,
-its root equals the anchor whatever its value, and its tree position is not
-below a public boundary. The first output's seed is a tag of kd and its rcm
-uses the authority domain. The second input and output are ordinary notes.
-That is four BLAKE3 compressions (two for kd, two tags), 32 boundary input
-bits and 32 comparison gates.
+note is direct.patch's JoinSplit with a public mode bit, one more word in the
+primary column. One key proves both kinds of spend.
+
+  Setup spend (mode 0). The keys open the public C. The first input is an
+  ordinary note: ZIP 2005's rcm, any seed, any tree position, and it must be
+  in the tree only if its value is nonzero. The first output is an authority note whose seed is
+  the tag of kd and extra, the 32 bytes C commits to after the keys.
+
+  Signed spend (mode 1). C is not opened. The first input is an authority
+  note: its seed is the tag of kd and the public key digest, its rcm is
+  derived under the authority byte, its root equals the anchor whatever its
+  value, and its tree position is not below the public boundary. The first
+  output is an authority note whose seed is the tag of kd and 32 free bytes.
+
+In both, the second input and output are ordinary notes, ak and nk are below
+q_P, and rivk_ext is below r_P. direct.patch now requires rivk_ext below r_P
+too. kd is two BLAKE3 compressions and each tag is one, so four in all, as
+before. The mode picks the first input's rcm byte, whether its seed is bound
+to the tag, whether the borrow of position minus boundary must be clear,
+whether its root is compared whatever its value, whether the keys must open
+C, and which 32 bytes the output's tag commits to.
+
+The public key digest and the boundary are public on a setup spend but
+nothing reads them, and C is public on a signed spend but nothing reads it.
+The fixture's signed spend has C = 0, and its setup spend has the first input
+at position 1 against boundary 3.
 
 tagged is today's JoinSplit with both outputs' seeds tagged, under ZIP 2005's
-domain. It prices the alternative to the authority domain.
+domain. It prices the alternative to the authority domain. It was not rebuilt
+this round.
 
 Size (deterministic, HALO2_FULL_BITZ_TRACE=1)
 
 variant  packed_words  columns  binary slots  arithmetic_bits  padding  word_addition_bits  binary_only_bits
 today    32768         44/64    1301396       2883399          185      482022              819374
-direct   32768         43/64    1276285       2813888          4160     476566              799719
-note     32768         43/64    1319231       2817910          138      475246              843985
+direct   32768         43/64    1276035       2817835          213      473266              802769
+note     32768         43/64    1316503       2817749          299      444034              872469
 tagged   32768         43/64    1333175       2817947          101      396420              936755
 
-note is 42,946 binary slots over direct. An earlier version of note tagged
-both outputs under ZIP 2005's domain and had no boundary: 1,329,849 slots,
-arithmetic_bits=2817878, binary_only_bits=854603, key live 127.4 MiB.
+note is the same in both modes, since it is one key. It is 40,468 binary
+slots over direct.
+
+Before this round (325d4e2a): direct 1276285 slots, arithmetic_bits=2813888,
+binary_only_bits=799719. note 1319231 slots, arithmetic_bits=2817910,
+binary_only_bits=843985, no mode bit, C always opened.
+
+What each step costs, at note's old budgets [3880, 1400] so that only the
+gates change:
+
+step                                     binary slots  arithmetic_bits  binary_only_bits  columns
+note at 325d4e2a                         1319231       2817910          843985            43/64
++ mode switch and canonical rivk_ext     1319745       2843349          844499            44/64
++ setup output tied to extra             1320257       2848961          845011            44/64
+
+Canonical rivk_ext alone is 7,247 arithmetic bits and no binary slots
+(measured on direct: 2813888 to 2821135 at budgets [3900, 1400]). So the mode
+switch is about 18,200 arithmetic bits and 514 binary slots (by subtraction),
+and the tie to extra is 5,612 arithmetic bits and 512 binary slots.
+
+Both patches then give up membership word additions to stay at 43 columns:
+direct [3850, 1400] (50 fewer than today), note [3430, 1400] (470 fewer).
+On note each one given up is about 69 arithmetic bits less and 61 binary-only
+bits more.
 
 Timing
 
-Six alternating rounds of the four binaries, five proofs each after a warm-up,
-so 30 samples a row. Load average fell from 11 to 4 during the run.
+Six alternating rounds of today, direct, note signed and note setup, five
+proofs each after a warm-up, so 30 samples a row. Load average was 3.5 at the
+start and 3.3 at the end, with 5.6 after round 2.
 
-variant  prove ms (min, q1, median)  verify ms (min, q1, median)  proof B (median, max)
-today    310  324  348               73.9  74.6  78.7             62958  63342
-direct   317  340  348               73.8  74.4  78.2             62858  63482
-note     306  323  351               75.3  75.9  80.6             62922  63450
-tagged   313  335  354               77.1  77.5  81.2             62890  63450
+variant      prove ms (min, q1, median)  verify ms (min, q1, median)  proof B (median, max)
+today        305  317  320               73.8  74.0  74.2             62846  63342
+direct       307  312  319               73.9  74.0  74.1             63034  63386
+note signed  307  321  328               75.8  76.1  76.2             62906  63450
+note setup   306  315  320               75.9  76.0  76.1             62922  63514
 
-note with measure.patch's uniform bench (10 proofs after a warm-up, the method
-of spend-uniform.md), three runs, each followed by five proofs of direct:
+So note verifies about 2.0 ms slower than direct in either mode (it was about
+1.5 ms before the mode switch). Prove differences are within the noise. Round
+2 of note signed ran at 82 to 84 ms, under the load peak.
 
-run  load  note prove ms median (min-max)  note verify ms median (min-max)  proof B  direct verify ms
-1    6.6   313.6 (307.7-330.3)             75.3 (75.0-75.7)                 62890    78
-2          350.0 (332.8-361.8)             79.5 (77.6-80.9)                 62890    78
-3    9.4   360.2 (341.4-370.7)             79.8 (79.4-83.8)                 62810    78
+note signed with measure.patch's uniform bench (10 proofs after a warm-up, the
+method of spend-uniform.md), one run at load 3.3: prove median 327.3 ms
+(307.1 to 342.4), verify median 76.0 ms (75.8 to 77.0), proof 62938 B.
 
-So note verifies about 1.5 ms slower than direct, and tagged about 3 ms slower
-than today. Prove differences are within the noise.
+tagged, from the earlier session (load 11 falling to 4): verify q1 77.5 ms
+against today's 74.6 ms in that session, about 3 ms slower.
 
 Key heap
 
 measure.patch's uniform_heap bench (counting allocator, same method as
-spend-uniform.md), with a `note` and a `tagged` variant added to
-benches/uniform/common.rs for KeystoneExtra::Note and KeystoneExtra::Tagged.
-Heap does not depend on machine load. MiB is 2^20 bytes.
+spend-uniform.md), with a `note` variant added locally to
+benches/uniform/common.rs for KeystoneExtra::Note. Heap does not depend on
+machine load. MiB is 2^20 bytes.
 
 variant  compile peak MiB  key live MiB  prove extra peak MiB  verify extra peak MiB
 today    593.3             112.7         57.9                  30.9    (from spend-uniform.md)
-direct   604.3             123.1         57.5                  30.2    (from spend-uniform.md)
-note     607.7             126.6         58.2                  31.3
-tagged   599.1             118.3         59.6                  32.5
+direct   604.5             123.4         57.5                  30.2    (with canonical rivk_ext)
+note     610.8             127.7         59.2                  31.5    (both modes)
+tagged   599.1             118.3         59.6                  32.5    (earlier session)
 
-note heap compile_peak_bytes=637264451 key_live_bytes=132737480
-note heap run=measured prove_extra_peak_bytes=61049352 verify_extra_peak_bytes=32823694 proof_bytes=63258
-tagged heap compile_peak_bytes=628236547 key_live_bytes=124002596
-tagged heap run=measured prove_extra_peak_bytes=62526896 verify_extra_peak_bytes=34048478 proof_bytes=62650
+direct heap compile_peak_bytes=633914291 key_live_bytes=129445740
+direct heap run=measured prove_extra_peak_bytes=60252446 verify_extra_peak_bytes=31673566 proof_bytes=63066
+note heap compile_peak_bytes=640464631 key_live_bytes=133854938
+note heap run=measured prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33009870 proof_bytes=62778   (signed)
+note heap run=measured prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33010030 proof_bytes=62938   (setup)
+
+The note key is 133.9 MB live, 15.0 MiB over today's and 4.2 MiB over
+direct's.
 
 Room left at 2^22
 
@@ -75,23 +121,33 @@ packed_words 65536. The knob is not in the patches.
 
 variant  fits    fails   witness bits at the last fit
 today    62464   62976   2883584 + 881838 = 3765422
-direct   147968  148480  2818048 + 947687 = 3765735
-note     103424  103936  2818048 + 947409 = 3765457
+note     75264   75776   2818048 + 947733 = 3765781
 
 So the 2^22 grid holds about 3,765,600 witness bits, a few hundred more or
 fewer depending on the layout: arithmetic bits rounded up to whole 65,536-bit
 columns, plus binary-only bits. The rest of the 4,194,304 goes to the
 2,048-word compact mask and the other committed masks.
 
-tagged as patched uses 2818048 + 936755 = 3754803, about 10,900 bits free (derived).
+direct as patched uses 2818048 + 802769 = 3620817, about 144,900 bits free
+(derived). Before canonical rivk_ext it measured 147,968. note measured
+103,424 before this round. tagged as patched has about 10,900 (derived).
 
 Word-addition budgets
 
-With today's budgets [3900, 1400]:
-tagged: packed_words 65536 columns 45/64, arithmetic_bits=2903549 arithmetic_padding=45571 binary_only_bits=862356, proof 69794 B
-note, earlier version: packed_words 32768 columns 44/64, arithmetic_bits=2819198 arithmetic_padding=64386 binary_only_bits=853383
+note with the mode switch, canonical rivk_ext and the tie to extra, by
+membership budget:
+3880  packed_words 32768 columns 44/64  arithmetic_bits=2848961 arithmetic_padding=34623 binary_only_bits=845011
+3430  packed_words 32768 columns 43/64  arithmetic_bits=2817749 arithmetic_padding=299   binary_only_bits=872469
+3410  packed_words 32768 columns 43/64  arithmetic_bits=2816429 arithmetic_padding=1619  binary_only_bits=873689
 
-tagged with the membership budget cut by:
+direct with canonical rivk_ext:
+3900  packed_words 32768 columns 44/64  arithmetic_bits=2821135 arithmetic_padding=62449 binary_only_bits=799719
+3860  packed_words 32768 columns 44/64  arithmetic_bits=2818495 arithmetic_padding=65089 binary_only_bits=802159
+3850  packed_words 32768 columns 43/64  arithmetic_bits=2817835 arithmetic_padding=213   binary_only_bits=802769
+
+tagged, earlier session. With today's budgets [3900, 1400]:
+packed_words 65536 columns 45/64, arithmetic_bits=2903549 arithmetic_padding=45571 binary_only_bits=862356, proof 69794 B
+With the membership budget cut by:
  250  packed_words 65536 columns 45/64  arithmetic_bits=2886293 arithmetic_padding=62827 binary_only_bits=877866
  290  packed_words 65536 columns 45/64  arithmetic_bits=2883653 arithmetic_padding=65467 binary_only_bits=880306
  400  packed_words 65536 columns 44/64  arithmetic_bits=2876015 arithmetic_padding=7569  binary_only_bits=886890
@@ -100,26 +156,48 @@ tagged with the membership budget cut by:
 1260  packed_words 32768 columns 43/64  arithmetic_bits=2816231 arithmetic_padding=1817  binary_only_bits=938341
 1500  packed_words 65536 columns 43/64  arithmetic_bits=2799635 arithmetic_padding=18413 binary_only_bits=952732
 
-The patches use [3880, 1400] for note and [2666, 1400] for tagged.
-Giving the tag hashes their own word additions (280 or 560) left the earlier
-note at 44 columns and added binary slots, so they use none.
+The patches use [3850, 1400] for direct, [3430, 1400] for note and
+[2666, 1400] for tagged. The tag hashes use no word additions of their own:
+giving them 280 or 560 left an earlier note at 44 columns and added slots.
 
 Binding checks
 
-note: changing the public C alone, the public key digest alone, or the public
-boundary alone by one in either direction, makes verification fail (check_c,
-run on the first proof of every run).
+check_c runs on the first proof of every run, in both modes. Verification
+fails when the public C, the public key digest, the boundary (one up or one
+down) or the mode bit alone is changed. That is a weak check, since every
+public input is bound through the transcript whether or not a constraint
+reads it. The NOTE_BREAK cases below are the ones that test the rules.
 
-NOTE_BREAK builds a witness that breaks one rule. On note:
-  input     the first input's seed is the tag of other bytes
-  output0   the first output's seed is the tag of other bytes
-  boundary  the first input sits one position below the boundary (2 against 3)
-  domain    the first input is in the tree as an ordinary note, with a
-            correct tag in its seed and a position at the boundary
-On tagged: output0, output1.
+NOTE_MODE=setup builds a setup spend, and the default is a signed spend.
+NOTE_BREAK builds a witness that breaks one rule.
+
+On a signed spend:
+  input      the first input's seed is the tag of other bytes
+  output0    the first output's seed is the tag of other bytes
+  boundary   the first input sits one position below the boundary (2 against 3)
+  domain     the first input is in the tree as an ordinary note, with a
+             correct tag in its seed and a position at the boundary
+  ordinary   the first input is an ordinary note with a free seed
+On a setup spend:
+  c          the public C is not the commitment to these keys
+  output0    the first output's seed is the tag of other bytes
+  extra      the first output's seed is the tag of kd and bytes other than
+             the extra that C commits to
+  authority  the first input is in the tree as an authority note
+On tagged (earlier session): output0, output1.
 Every one fails in the prover:
 prove: "masked fp64 bridge or packed witness opening failed"
 
-The fixture puts the first input exactly at the boundary (position 3,
-boundary 3), which proves. Position 8 against boundary 3 also proves, checked
-with a temporary edit. The second input sits at position 0, below the boundary.
+Lead byte
+
+ZIP 2005 (Status: Final, zcash/zips f4950538, zips/zip-2005.md lines 785 to
+792) defines Derive_rcm^Orchard as a case split on leadByte. For 0x03 it is
+ToScalar(PRF^expand_rseed(pre_rcm)) with pre_rcm = [0x0B] || g*d || pk*d ||
+v || rho || psi. leadByte picks the case. It is not hashed.
+
+So a new lead byte for authority notes can be the one rule, but it needs its
+own first byte of pre_rcm, which is what AUTHORITY_RCM_DOMAIN (0xfd, a
+placeholder) is. The lead byte tells a scanning wallet which case to use.
+The byte inside pre_rcm is what the circuit and the argument rely on, since
+neither the circuit nor a node sees a note's lead byte. Nothing changes in
+the circuit, on the wire or in these figures.

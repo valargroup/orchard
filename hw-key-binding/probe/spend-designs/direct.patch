@@ -62,7 +62,27 @@
      for (input, output) in circuit.inputs.iter().zip(&circuit.outputs) {
 --- a/src/circuit/recovery/proof.rs
 +++ b/src/circuit/recovery/proof.rs
-@@ -248,6 +248,7 @@
+@@ -33,6 +33,10 @@
+ /// BLAKE2b PRFexpand. Reserve room for the compact Recovery proof masks
+ /// in the 2^22-bit commitment domain.
+ const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
++/// Direct probe: reducing `rivk_ext` adds 7,247 arithmetic bits, which would
++/// start a 44th opening column. Fifty fewer membership word additions keep
++/// the witness at 43 columns.
++const PROBE_HASH_WORD_BUDGETS: [usize; 2] = [3_850, RECOVERY_HASH_WORD_BUDGETS[1]];
+ 
+ /// BEEP parameters for every Recovery proof: compact masking for zero knowledge,
+ /// with Johnson slacks that sample 37 and 28 codeword rows.
+@@ -116,7 +120,7 @@
+             layout.leaves,
+             layout.roots,
+             &layout.hashes,
+-            RECOVERY_HASH_WORD_BUDGETS,
++            PROBE_HASH_WORD_BUDGETS,
+             |g| keystone_probe::add(g, extra),
+         )?;
+         std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
+@@ -248,6 +252,7 @@
  fn instance_shape() -> InstanceShape {
      let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
      columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
@@ -144,7 +164,7 @@
  ) -> Result<(Cell, [Cell; 2]), Error> {
      let Config {
          input_hashes: [hash, randomness_hash],
-@@ -421,32 +427,40 @@
+@@ -421,32 +427,49 @@
          ..
      } = config;
  
@@ -168,7 +188,16 @@
 +    let ak = reduction.require_base_words(layouter.namespace(|| "canonical ak"), &ak)?;
 +    let nk_limbs = reduction.witness_words(&mut layouter,"nk",nk.map(le_words))?;
 +    let nk_limbs = reduction.require_base_words(layouter.namespace(|| "canonical nk"), &nk_limbs)?;
-+    let external = reduction.witness_words(&mut layouter,"rivk",external.map(le_words))?;
++    // `rivk_ext` is below `r_P`: it is a remainder modulo `r_P`, as it is in
++    // the binding proof.
++    let external = external.map(|rivk| {
++        let mut wide = [0; 2 * FIELD_WORDS];
++        wide[..FIELD_WORDS].copy_from_slice(&le_words(rivk));
++        wide
++    });
++    let external = reduction.witness_words(&mut layouter, "rivk", external)?;
++    let external =
++        reduction.reduce::<Scalar>(layouter.namespace(|| "canonical rivk"), &external)?;
 +    let digest = layouter.assign_region(|| "device commitment", |mut region| {
 +      let mut hasher = Blake2bHasher::new(hash, &mut region)?;
 +      let r = hasher.assign_preimage(&Value::known(TEST_R).transpose_array())?;
@@ -201,7 +230,7 @@
      let message = [&ak_bits[..L_ORCHARD_BASE], &nk_bits[..L_ORCHARD_BASE]].concat();
      let (q, r) = commit_bases(OrchardCommitDomains::CommitIvk);
      let ivk_hash = curve.sinsemilla_hash(layouter.namespace(|| "shared IVK hash"), q, &message)?;
-@@ -460,7 +474,7 @@
+@@ -460,7 +483,7 @@
          reduction.require_nonzero(layouter.namespace(|| "nonzero ivk"), &ivk)?;
          Ok::<_, Error>(ivk)
      };
@@ -210,7 +239,7 @@
      let internal = derive_ivk("internal ivk", &internal_rivk)?;
      Ok((nk, [external, internal]))
  }
-@@ -652,7 +666,7 @@
+@@ -652,7 +675,7 @@
  
      fn without_witnesses(&self) -> Self {
          Self {
@@ -219,7 +248,7 @@
              inputs: core::array::from_fn(|_| InputNote {
                  note: Value::unknown(),
                  g_d: Value::unknown(),
-@@ -681,8 +695,8 @@
+@@ -681,8 +704,8 @@
          config.input_hashes[0].load_table(&mut layouter)?;
          config.curve.load(&mut layouter)?;
          let instance = config.primary;
@@ -230,7 +259,7 @@
  
          let mut inputs = Vec::with_capacity(NOTES);
          let mut outputs = Vec::with_capacity(NOTES);
-@@ -717,6 +731,7 @@
+@@ -717,6 +740,7 @@
  /// Public inputs to the IronwoodJoinSplit circuit.
  struct Instance {
      /// The anchor of the rehashed commitment tree.
@@ -238,7 +267,7 @@
      anchor: RecoveryAnchor,
      /// The nullifier of each input.
      nullifiers: [Nullifier; NOTES],
-@@ -745,6 +760,7 @@
+@@ -745,6 +769,7 @@
              .collect();
  
          let mut instance = vec![Vec::new(); INSTANCE_COLUMNS];

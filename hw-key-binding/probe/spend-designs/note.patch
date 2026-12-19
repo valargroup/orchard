@@ -1214,7 +1214,7 @@
      debug_assert_eq!(
 --- a/src/circuit/recovery/testing.rs
 +++ b/src/circuit/recovery/testing.rs
-@@ -5,12 +5,17 @@ use core::fmt;
+@@ -5,12 +5,17 @@
  
  use crate::{
      builder::testing::arb_spendable_note,
@@ -1222,7 +1222,7 @@
      keys::{FullViewingKey, Scope},
 -    note::{RandomSeed, Rho},
 +    note::{ExtractedNoteCommitment, Nullifier, RandomSeed, Rho, PRF_EXPAND_PERSONALIZATION},
-+    spec::{extract_p, mod_r_p, to_scalar},
++    spec::{extract_p, mod_r_p, prf_nf, to_scalar},
      value::{NoteValue, ValueSum},
      Note, NoteVersion,
  };
@@ -1233,7 +1233,7 @@
  use halo2_proofs::{circuit::Value, plonk::hinoki::HinokiProof};
  use proptest::{
      strategy::{Strategy, ValueTree},
-@@ -18,12 +23,50 @@ use proptest::{
+@@ -18,12 +23,50 @@
  };
  
  use super::{
@@ -1277,17 +1277,17 @@
 +    ExtractedNoteCommitment::from_bytes(&extract_p(&authority_commitment(note)).to_repr()).unwrap()
 +}
 +
-+/// The nullifier of `note` as an authority note, which follows from its commitment.
-+fn authority_nullifier(note: &Note, fvk: &FullViewingKey) -> Nullifier {
++/// The nullifier of `note` under `nk` when its commitment is `cm`.
++fn nullifier_with(nk: pallas::Base, note: &Note, cm: pallas::Point) -> Nullifier {
 +    let k = pallas::Point::hash_to_curve("z.cash:Orchard")(b"K");
-+    let scalar = mod_r_p(fvk.nk().prf_nf(note.rho().into_inner()) + note.psi());
-+    Nullifier::from_inner(extract_p(&(k * scalar + authority_commitment(note))))
++    let scalar = mod_r_p(prf_nf(nk, note.rho().into_inner()) + note.psi());
++    Nullifier::from_inner(extract_p(&(k * scalar + cm)))
 +}
 +
  /// Nonzero input values under the external and internal address scopes.
  pub(super) const FIXTURE_INPUTS: [u64; NOTES] = [9, 5];
  /// Output values whose sum leaves a signed net balance of one.
-@@ -32,6 +75,10 @@ pub(super) const FIXTURE_OUTPUTS: [u64; NOTES] = [7, 6];
+@@ -32,16 +75,24 @@
  pub(super) const FIXTURE_BALANCE: i64 = 1;
  /// A fixed digest: the proof binds it through the transcript.
  const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
@@ -1298,10 +1298,30 @@
  
  /// The join-split of the pinned proof, with an input under each address scope.
  pub(super) fn join_split_fixture() -> (IronwoodJoinSplit, Instance) {
-@@ -73,51 +120,106 @@ pub(super) fn fixture_with_output_rho(
+-    fixture_with_values(
+-        FIXTURE_INPUTS,
+-        FIXTURE_OUTPUTS,
+-        ValueSum::from_raw(FIXTURE_BALANCE),
+-    )
++    // Key-in-note probe: `NOTE_BREAK=zero` moves the first input's value to
++    // the second, so the balance is unchanged.
++    let inputs = if std::env::var("NOTE_BREAK").as_deref() == Ok("zero") {
++        [0, FIXTURE_INPUTS[0] + FIXTURE_INPUTS[1]]
++    } else {
++        FIXTURE_INPUTS
++    };
++    fixture_with_values(inputs, FIXTURE_OUTPUTS, ValueSum::from_raw(FIXTURE_BALANCE))
+ }
+ 
++
+ /// A join-split with the given note values and signed public balance under one
+ /// spending key.
+ pub(super) fn fixture_with_values(
+@@ -73,51 +124,148 @@
      let (sk, first, _, _) = base(&mut runner, inputs[0]);
      let (_, second, _, _) = base(&mut runner, inputs[1]);
      let fvk = FullViewingKey::from(&sk);
+-    let scopes = [Scope::External, Scope::Internal];
 +    // Key-in-note probe: authority seeds are tags of the spending keys.
 +    // `NOTE_MODE=setup` builds a setup spend: an ordinary first input below
 +    // the boundary, and a public `C` the keys open. Otherwise the spend is
@@ -1314,14 +1334,31 @@
 +    // a setup spend `c` makes the public `C` one the keys don't open,
 +    // `extra` tags the output with bytes other than the binding proof's
 +    // `extra`, and `authority` puts the first input in the tree as an
-+    // authority note.
-+    let kd = super::key_digest(&fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap());
++    // authority note. On a signed spend `zero` gives the first input no value
++    // and leaves it out of the anchor's tree. `ak` and `nk` set bit 255 of
++    // that key's encoding. Addresses only hash the low 255 bits, so both
++    // inputs keep their external addresses, and `nk` also gives each input
++    // the nullifier of the larger number reduced mod `q_P`. That is a second
++    // nullifier for the same note.
 +    let signed = match std::env::var("NOTE_MODE").as_deref() {
 +        Ok("setup") => false,
 +        Ok("signed") | Err(_) => true,
 +        Ok(other) => panic!("unknown NOTE_MODE {other}"),
 +    };
 +    let broken = std::env::var("NOTE_BREAK").unwrap_or_default();
++    let mut keys: [[u8; 32]; 3] = fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap();
++    let key_break = ["ak", "nk"].iter().position(|site| broken == *site);
++    if let Some(key) = key_break {
++        assert_eq!(keys[key][31] >> 7, 0, "a canonical key is below 2^255");
++        keys[key][31] |= 0x80;
++    }
++    let nk = fvk.nk().inner()
++        + if broken == "nk" {
++            Fp::from_u128(1 << 127).square().double()
++        } else {
++            Fp::zero()
++        };
++    let kd = super::key_digest(&keys);
 +    // Whether the first input's seed is a tag.
 +    let tagged_input = if signed {
 +        broken != "ordinary"
@@ -1332,7 +1369,13 @@
 +        let x = if broken == site { [0xbd; 32] } else { *x };
 +        super::note_tag(&kd, &x)
 +    };
-     let scopes = [Scope::External, Scope::Internal];
++    // The internal `rivk` hashes the whole key encodings, so a key break
++    // spends both inputs from the external address.
++    let scopes = if key_break.is_some() {
++        [Scope::External; NOTES]
++    } else {
++        [Scope::External, Scope::Internal]
++    };
      let notes: [Note; NOTES] = core::array::from_fn(|index| {
          let note = [&first, &second][index];
 +        let seed = if tagged_input && index == AUTHORITY_INPUT {
@@ -1351,6 +1394,23 @@
          .unwrap()
      });
  
+-    let tree = RecoveryTree::build(
+-        notes
+-            .iter()
+-            .filter(|note| note.value() != NoteValue::ZERO)
+-            .map(LegacyLeaf::from),
+-    )
+-    .unwrap();
+-    let nullifiers = notes.each_ref().map(|note| note.nullifier(&fvk));
+-
+-    let input_notes = core::array::from_fn(|index| {
+-        let leaf = LegacyLeaf::from(&notes[index]);
+-        let path = if inputs[index] == 0 {
+-            RecoveryPath {
+-                position: 0,
+-                siblings: [[0; FIELD_BYTES]; DEPTH],
+-                leaf: leaf.encoded(),
+-            }
 +    let leaves: [LegacyLeaf; NOTES] = core::array::from_fn(|index| {
 +        let mut leaf = LegacyLeaf::from(&notes[index]);
 +        if tagged_input && index == AUTHORITY_INPUT && broken != "domain" {
@@ -1368,47 +1428,52 @@
 +    };
 +    let positions: [u32; NOTES] =
 +        core::array::from_fn(|index| if index == AUTHORITY_INPUT { before } else { 0 });
-     let tree = RecoveryTree::build(
--        notes
--            .iter()
--            .filter(|note| note.value() != NoteValue::ZERO)
--            .map(LegacyLeaf::from),
-+        (0..before)
-+            .map(|_| leaves[other])
-+            .chain([leaves[AUTHORITY_INPUT]]),
-     )
-     .unwrap();
--    let nullifiers = notes.each_ref().map(|note| note.nullifier(&fvk));
--
--    let input_notes = core::array::from_fn(|index| {
--        let leaf = LegacyLeaf::from(&notes[index]);
--        let path = if inputs[index] == 0 {
--            RecoveryPath {
--                position: 0,
--                siblings: [[0; FIELD_BYTES]; DEPTH],
--                leaf: leaf.encoded(),
--            }
++    let full = || {
++        RecoveryTree::build(
++            (0..before)
++                .map(|_| leaves[other])
++                .chain([leaves[AUTHORITY_INPUT]]),
++        )
++        .unwrap()
++    };
++    // `zero` takes the first input's path from a tree that holds it, while the
++    // anchor's tree doesn't, so the path leads to another root.
++    let left_out = broken == "zero";
++    let tree = if left_out {
++        RecoveryTree::build((0..before).map(|_| leaves[other])).unwrap()
++    } else {
++        full()
++    };
++    let holding = left_out.then(full);
 +    let nullifiers: [Nullifier; NOTES] = core::array::from_fn(|index| {
 +        // The statement opens a signed spend's first input as an authority note.
-+        if signed && index == AUTHORITY_INPUT {
-+            authority_nullifier(&notes[index], &fvk)
++        let cm = if signed && index == AUTHORITY_INPUT {
++            authority_commitment(&notes[index])
          } else {
 -            let position = inputs[..index].iter().filter(|&&value| value != 0).count() as u32;
 -            tree.path(position, leaf).unwrap()
--        };
++            notes[index].commitment().inner()
+         };
 -        InputNote {
 -            note: Value::known(notes[index]),
 -            g_d: Value::known(notes[index].recipient().g_d().to_affine()),
 -            path: Some(path),
 -            scope: Value::known(scopes[index]),
-+            notes[index].nullifier(&fvk)
-         }
+-        }
++        nullifier_with(nk, &notes[index], cm)
      });
 +
 +    let input_notes = core::array::from_fn(|index| InputNote {
 +        note: Value::known(notes[index]),
 +        g_d: Value::known(notes[index].recipient().g_d().to_affine()),
-+        path: Some(tree.path(positions[index], leaves[index]).unwrap()),
++        path: Some(
++            match (&holding, index == AUTHORITY_INPUT) {
++                (Some(holding), true) => holding,
++                _ => &tree,
++            }
++            .path(positions[index], leaves[index])
++            .unwrap(),
++        ),
 +        scope: Value::known(scopes[index]),
 +    });
      let notes_out: [Note; NOTES] = core::array::from_fn(|index| {
@@ -1429,7 +1494,7 @@
          Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
      });
      let output_notes = notes_out.each_ref().map(|note| {
-@@ -132,14 +234,28 @@ pub(super) fn fixture_with_output_rho(
+@@ -132,14 +280,28 @@
          }
      });
      let instance = Instance {
@@ -1456,11 +1521,11 @@
      };
      let circuit = IronwoodJoinSplit {
 -        sk: Value::known(sk),
-+        fvk: Value::known(fvk.to_bytes().as_chunks::<32>().0.try_into().unwrap()),
++        fvk: Value::known(keys),
          inputs: input_notes,
          outputs: output_notes,
      };
-@@ -214,6 +330,27 @@ impl RecoveryBenchmarkFixture {
+@@ -214,6 +376,27 @@
          }
      }
  

@@ -178,6 +178,12 @@ On a signed spend:
   domain     the first input is in the tree as an ordinary note, with a
              correct tag in its seed and a position at the boundary
   ordinary   the first input is an ordinary note with a free seed
+  zero       the first input has no value, and the anchor's tree doesn't
+             hold it (its path leads to another root)
+  ak         bit 255 of ak's encoding is set. Both inputs use the external
+             address, which hashes only the low 255 bits, so it still matches
+  nk         the same for nk, and both nullifiers come from the larger
+             number reduced mod q_P: a second nullifier for each note
 On a setup spend:
   c          the public C is not the commitment to these keys
   output0    the first output's seed is the tag of other bytes
@@ -187,6 +193,14 @@ On a setup spend:
 On tagged (earlier session): output0, output1.
 Every one fails in the prover:
 prove: "masked fp64 bridge or packed witness opening failed"
+
+Controls for zero, ak and nk: with the rule's check taken out of the
+circuit, the same witness proves and verifies. For zero that is the
+membership flag without the signed bit. For ak and nk it is the two
+require_base_words calls, replaced by CanonicalWords::new (made public in a
+local Halo 2 copy). So the rule is the only thing that rejects each one, and
+without the nk bound a note could be spent twice. The control edits are not
+in the patch.
 
 Lead byte
 

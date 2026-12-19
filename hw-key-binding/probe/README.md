@@ -86,7 +86,9 @@ adds a `CASES` selector to the bench.
   proving fails. On a signed spend: `input` or `output0` for a wrong tag,
   `boundary` for a first input below the boundary, `domain` for a first
   input that is in the tree as an ordinary note with a correct tag, and
-  `ordinary` for a first input that is a plain ordinary note. On a setup
+  `ordinary` for a first input that is a plain ordinary note, `zero` for a
+  first input with no value that the anchor's tree doesn't hold, and `ak` or
+  `nk` for a key encoding with bit 255 set. On a setup
   spend: `c` for a public `C` the keys don't open, `output0` for a wrong
   tag, `extra` for an output tagged with bytes other than `C`'s `extra`, and
   `authority` for a first input that is in the tree as an authority note.

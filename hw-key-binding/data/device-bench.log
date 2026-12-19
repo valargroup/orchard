@@ -42,3 +42,11 @@ PQPROF file=0:/hinoki_profile.bin written=1 samples=335492 other=11206 dropped=0
 PQPROFSTAGES 0=3183 1=28435 2=7450 3=962 4=24 5=83 6=113 7=188 8=3080 10=5 11=144808 12=4714 13=127069 14=15242 15=8 16=43 127=85
 PQRESULT hinoki binding lowmem n=1 keygen_us=5353331 sign_us=341092653 verify_us=9904 sig=59726 pk=0
 PQMEM stack_bytes=65536 stack_free_bytes=25872 heap_min_free_bytes=92248 psram_min_free_bytes=1317848
+PQRUN schemes=hinoki binding lowmem iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQTRACE hinoki-binding-lowmem keygen it=1 total_us=5342336 key_zstd_bytes=1058953 key_bytes=1444553 tape_values=6986 read_us=2643202 unzstd_us=1748185 decode_us=717449 heap_random_ps=279480 stack_random_ps=38673 heap_read_ps=258312 heap_write_ps=183099 alloc_64k_ns=2914828
+PQTRACE hinoki-binding-lowmem sign it=1 total_us=310971515 proof_bytes=59726 witness_us=22600372 commit_us=7674130 pallas_us=984671 other_us=29005 bits_digits_us=82583 bits_sums_us=113593 bits_weights_us=200041 bits_sumcheck_us=3158492 bits_rest_us=726 bitz_us=144897030 masked_us=4859523 ring_us=110605955 beep_us=15726978 opening_rest_us=7400 encode_us=16590 f128_products=0 f128_reductions=0 int_muls=9887418 leaves=26075 nodes=26616 blake3_bytes=1539141 grind_tries=88659 unzstd_bytes=36092754
+HINOKI binding proof_bytes=59726 expected_bytes=59726 matches=true blake3=fa751bda270e225f
+PQPROF file=0:/hinoki_profile.bin written=1 samples=306165 other=10394 dropped=0 slots_used=68310
+PQPROFSTAGES 0=3173 1=22077 2=7480 3=958 4=25 5=82 6=114 7=187 8=3081 9=1 10=5 11=141084 12=4733 13=107713 14=15306 15=8 16=43 127=95
+PQRESULT hinoki binding lowmem n=1 keygen_us=5342336 sign_us=310971515 verify_us=25169 sig=59726 pk=0
+PQMEM stack_bytes=65536 stack_free_bytes=25888 heap_min_free_bytes=91808 psram_min_free_bytes=1317848

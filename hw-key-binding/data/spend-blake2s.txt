@@ -70,6 +70,43 @@ and a node) that is about 3.1 to 3.6 s. If all of it cost 10/7 as much under
 BLAKE2s, the binding proof would take about 1.5 s more, about 111 s. Proof
 size doesn't change, since both hashes output 32 bytes.
 
+Key and heap
+
+measure.patch's uniform_heap bench (counting allocator, the method of
+spend-uniform.md), applied after blake2s-tree.py on each stack with
+--features recovery-circuit,uniform-originals. The note stack also needs the
+`"note" => keystone(KeystoneExtra::Note)` arm in benches/uniform/common.rs,
+as bench-changes/switches.patch adds it. One thread, VARIANT=today or note
+(signed spend). Heap doesn't depend on machine load. MB is 10^6 bytes.
+
+variant          key live MB  compile peak MB  one proof adds MB  one verification adds MB
+today, BLAKE3    118.2        622.2            60.7               32.5
+today, BLAKE2s   137.6        641.5            79.6               40.3
+note, BLAKE3     133.9        640.5            62.1               33.0
+note, BLAKE2s    152.9        659.4            81.0               40.9
+
+The BLAKE3 rows match spend-uniform.md and spend-note.txt. The BLAKE2s tree
+adds about 19 MB to either key, 19 MB to a proof's working heap and 8 MB to
+a verification's. Key plus verification heap goes from 150.7 to 177.9 MB for
+today's JoinSplit and from 166.9 to 193.8 MB for note.
+
+### today  (wt-today)
+today heap compile_peak_bytes=622161391 key_live_bytes=118208694
+today heap run=warmup prove_extra_peak_bytes=61119944 verify_extra_peak_bytes=32451474 proof_bytes=63598
+today heap run=measured prove_extra_peak_bytes=60726472 verify_extra_peak_bytes=32450674 proof_bytes=62798
+### today RECOVERY_TREE_HASH=blake2s (wt-today)
+today heap compile_peak_bytes=641537851 key_live_bytes=137644062
+today heap run=warmup prove_extra_peak_bytes=80012302 verify_extra_peak_bytes=40309012 proof_bytes=69680
+today heap run=measured prove_extra_peak_bytes=79618830 verify_extra_peak_bytes=40308404 proof_bytes=69072
+### note  (wt-note)
+note heap compile_peak_bytes=640472443 key_live_bytes=133864302
+note heap run=warmup prove_extra_peak_bytes=62510327 verify_extra_peak_bytes=33010030 proof_bytes=62938
+note heap run=measured prove_extra_peak_bytes=62116855 verify_extra_peak_bytes=33010062 proof_bytes=62970
+### note RECOVERY_TREE_HASH=blake2s (wt-note)
+note heap compile_peak_bytes=659432247 key_live_bytes=152884058
+note heap run=warmup prove_extra_peak_bytes=81402695 verify_extra_peak_bytes=40868304 proof_bytes=69788
+note heap run=measured prove_extra_peak_bytes=81009223 verify_extra_peak_bytes=40868400 proof_bytes=69884
+
 Raw output
 load before: 7.68 7.19 7.33
 ### today, BLAKE3 tree, round 1 :: CASES=plain

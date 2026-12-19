@@ -476,6 +476,15 @@ impl KeyBindingDeviceProver {
         Ok((&self.key, self.instances.to_vec(), &self.bits, tape))
     }
 
+    /// The device key's bytes without its schedule frames, and the frames, as
+    /// [`DeviceKey::to_bytes`] and [`DeviceKey::take_schedule_frames`] give
+    /// them. The prover can't prove after this.
+    #[cfg(feature = "hinoki-device-export")]
+    pub fn split_device_key(&mut self) -> (Vec<u8>, Vec<u8>) {
+        let frames = self.key.take_schedule_frames();
+        (self.key.to_bytes(), frames)
+    }
+
     /// Prove from an advice tape, as a device does, and return the encoded proof.
     pub fn prove_with_tape(&self, tape: Vec<Fp>) -> Result<Vec<u8>, String> {
         self.key

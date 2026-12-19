@@ -216,8 +216,16 @@ The node computes SigHash, takes the key digest from the attached Bonsai
 public key, supplies the boundary, and sets C to zero on a signed spend and
 the key digest and boundary to zero on a setup spend. On a signed spend it
 verifies a zpq-blake2-160 0.4.0 signature over SigHash under the context
-"ZcashJ", then the proof. A setup spend's binding proof over SigHash is not
-in the probe.
+"ZcashJ", then the proof. On a setup spend it verifies the device's binding
+proof for the spend's C with SigHash as its message, then the proof.
+
+The binding proof is a real one, from binding.rs's statement for the
+fixture's sk, extra and blinding key. It is made and verified under the
+opening profile the Keystone proves with: ladder
+beep-mask-pallas-compact:4-7~12-11, recursive_k 3, query_grinding 13,
+row_log 16, final_log 0. Its witness is the size binding.json records
+(arithmetic_bits=257382, binary_only_bits=94995). The fixture checks that
+each binding proof verifies for the C and message it was made for.
 
 The circuit now copies the key digest and the boundary from the public
 inputs, where it used fixture constants, and the prover's binary witness
@@ -233,8 +241,8 @@ that context and is rejected under this one. Rerun with the anchor left out:
 both modes pass, message and key are rejected by the node, and input still
 fails to prove.
 
-Two NOTE_BREAK cases on a signed spend make a proof that verifies for the
-prover's public inputs, and the node rejects the spend:
+Four NOTE_BREAK cases make a proof that verifies for the prover's public
+inputs, and the node rejects the spend. On a signed spend:
   message    the device's signature is over SigHash of the same transaction
              with its outputs swapped
              node: "the attached key didn't sign SigHash"
@@ -242,13 +250,21 @@ prover's public inputs, and the node rejects the spend:
              while the note carries the device's key and the proof is made
              for that key's digest
              node: "the proof fails for the public inputs a node builds"
+On a setup spend:
+  message    the device's binding proof has SigHash of the same transaction
+             with its outputs swapped as its message
+             node: "the binding proof isn't for this C and SigHash"
+  binding    the device's binding proof is for the C that the same keys and
+             extra give under another blinding key
+             node: "the binding proof isn't for this C and SigHash"
 
 The 12 proof cases above still fail in the prover, and so do ak and nk on a
-setup spend.
+setup spend. All 18 were rerun with the binding proof check in.
 
 Authorization on a signed spend (SigHash, the key digest and the Bonsai
 verify) took 55 and 56 us in two runs, each a median of 101, against about
-76 ms for the proof.
+76 ms for the proof. On a setup spend (SigHash and the binding proof) it
+took 13.9 and 13.8 ms, for binding proofs of 60366 and 59694 B.
 
 Lead byte
 

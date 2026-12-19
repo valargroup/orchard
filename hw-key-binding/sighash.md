@@ -133,7 +133,9 @@ It makes one binding proof or signature for each of its JoinSplits, all over the
 
 The fixture's node builds the public inputs from the table above, computing `SigHash` and `k` and supplying the boundary and the zeros. On a signed spend it verifies a real `zpq-blake2-160` 0.4.0 signature under `ZcashJ`, and then the proof. Two break cases make a valid proof that the node rejects: `message`, a signature over another transaction's `SigHash`, and `key`, an attached key whose digest isn't the note's `k`.
 
-Not in the probe: N1's binding proof over `SigHash`, `enc`, and the other children of the txid digest.
+On a setup spend it verifies a real binding proof for the spend's `C` with `SigHash` as its message, under the opening profile the Keystone proves with, and then the proof. Two more break cases are rejected the same way: `message`, a binding proof whose message is another transaction's `SigHash`, and `binding`, a binding proof for another `C`.
+
+Not in the probe: `enc`, and the other children of the txid digest.
 
 ## Open
 

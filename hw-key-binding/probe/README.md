@@ -84,8 +84,10 @@ adds a `CASES` selector to the bench.
   public inputs a mode doesn't read to zero. On a signed spend it verifies a
   `zpq-blake2-160` 0.4.0 signature over `SigHash` under its own context, then
   the proof. The patch adds that crate under the `recovery-circuit` feature.
-  Not built: the setup spend's binding proof over `SigHash`. Output in
-  `../data/spend-note.txt`.
+  On a setup spend it verifies the device's binding proof for the spend's
+  `C` with `SigHash` as its message, then the proof. That binding proof is
+  `binding.rs`'s statement under the opening profile the Keystone proves
+  with. Output in `../data/spend-note.txt`.
 - `note-tagged.patch` (`CASES=tagged`): the alternative to the authority
   domain. Both outputs of today's JoinSplit, with keys still derived from
   `sk`, must have a tagged `rseed`. It fits 2^22 only with a smaller
@@ -104,9 +106,11 @@ adds a `CASES` selector to the bench.
   `authority` for a first input that is in the tree as an authority note.
   On `tagged`: `output0` and `output1`.
 
-  Two more cases on a signed spend prove, and the node rejects them:
+  Four more cases prove, and the node rejects them. On a signed spend:
   `message` for a signature over another transaction's `SigHash`, and `key`
-  for an attached key whose digest isn't the one the note carries.
+  for an attached key whose digest isn't the one the note carries. On a
+  setup spend: `message` for a binding proof whose message is another
+  transaction's `SigHash`, and `binding` for a binding proof for another `C`.
 - `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
   in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
   folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M

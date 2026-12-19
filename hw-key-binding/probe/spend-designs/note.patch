@@ -168,15 +168,15 @@
  
  /// A retuned opening that Hinoki's compact mask accepts at 2^18 packed
  /// words: a lower first-fold rate, the larger second fold, and more query
-@@ -38,8 +40,21 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+@@ -38,8 +40,24 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
          let start = Instant::now();
          assert!(fixture.decode_and_verify(&encoded));
          verify.push(start.elapsed().as_secs_f64() * 1e3);
 +        if i==0 { fixture.check_c(&proof); fixture.check_node(&proof); }
          println!("sample {label} {i} {:.3} {:.3} {}", prove[i], verify[i], encoded.len());
      }
-+    // What a node checks besides the proof: `SigHash`, the key digest and the
-+    // Bonsai signature.
++    // What a node checks besides the proof: `SigHash`, then the binding proof
++    // on a setup spend, or the key digest and the Bonsai signature.
 +    let authorize = median(
 +        (0..AUTHORIZE_RUNS)
 +            .map(|_| {
@@ -186,11 +186,14 @@
 +            })
 +            .collect(),
 +    );
-+    println!("{label}: node checks pass, authorization {authorize:.0} us");
++    println!(
++        "{label}: node checks pass, authorization {} B {authorize:.0} us",
++        fixture.authorization_bytes()
++    );
      let bytes=median(sizes[1..].to_vec());
      println!(
          "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
-@@ -58,6 +73,7 @@ fn main(){
+@@ -58,6 +76,7 @@ fn main(){
   "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
   "full" => (Full,Some(RETUNED)),
   "plain" => (Plain,None),
@@ -704,6 +707,15 @@
          instance[BALANCE_COLUMN] = vec![encode_balance(self.value_balance)];
 --- a/src/circuit/recovery/binding.rs
 +++ b/src/circuit/recovery/binding.rs
+@@ -32,7 +32,7 @@ use halo2_proofs::{
+     plonk::{
+         hinoki::{
+             BinaryCircuitBuilder, CircuitLayout, HinokiKey, HinokiProof, InstanceShape,
+-            InstanceValue,
++            InstanceValue, OpeningProfile,
+         },
+         Advice, Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
+     },
 @@ -201,7 +201,7 @@ fn preimages(
  }
  
@@ -713,6 +725,112 @@
      sk: &SpendingKey,
      bonsai_key: &[u8; BONSAI_KEY_BYTES],
      blinding: &[u8; KEY_BYTES],
+@@ -241,17 +241,28 @@ fn instance_shape() -> InstanceShape {
+     InstanceShape::new(columns)
+ }
+ 
++/// The opening profile the Keystone proves with: inverse rates 16 and 128,
++/// second fold 3 and 13 bits of query grinding. Its proof is about 60 KB,
++/// against 52 KB under the JoinSplit's profile.
++const DEVICE_PROFILE: OpeningProfile<'static> = OpeningProfile {
++    ladder: "beep-mask-pallas-compact:4-7~12-11",
++    recursive_k: 3,
++    query_grinding: 13,
++    row_log: Some(16),
++    final_log: 0,
++};
++
+ /// The compiled key-binding relation, including its delegated hashes.
+-struct BindingKey {
++pub(super) struct BindingKey {
+     key: HinokiKey,
+     hash_bytes: Vec<usize>,
+     input_count: usize,
+ }
+ 
+ impl BindingKey {
+-    /// Compile the statement with every BLAKE2b call in the binary trace and the
+-    /// JoinSplit's opening profile.
+-    fn compile(circuit: &KeyBinding) -> Result<Self, String> {
++    /// Compile the statement with every BLAKE2b call in the binary trace, under
++    /// the opening profile `profile`.
++    fn compile(circuit: &KeyBinding, profile: OpeningProfile<'static>) -> Result<Self, String> {
+         let config = KeyBinding::configure(&mut ConstraintSystem::default());
+         let capture = config
+             .hash
+@@ -283,7 +294,7 @@ impl BindingKey {
+             TRANSCRIPT_DOMAIN,
+             Some(instance_shape()),
+             binary,
+-            PROFILE,
++            profile,
+         )?;
+         Ok(Self {
+             key,
+@@ -320,6 +331,35 @@ impl BindingKey {
+             && HinokiProof::from_bytes(&self.key, bytes)
+                 .is_some_and(|proof| self.key.verify(instances, &proof))
+     }
++
++    /// Key-in-note probe: a node's check of a setup spend's binding proof for
++    /// `commitment`, with `message` as its message.
++    pub(super) fn verify_for(
++        &self,
++        commitment: [u64; DIGEST_WORDS],
++        message: &[u8; MESSAGE_BYTES],
++        bytes: &[u8],
++    ) -> bool {
++        let instances = instance(commitment, message);
++        self.decode_and_verify(&instances.each_ref().map(Vec::as_slice), bytes)
++    }
++}
++
++/// Key-in-note probe: the device's binding proof for the commitment to `extra`
++/// under `blinding`, with `message` as its message, and the key that verifies
++/// it. Both use [`DEVICE_PROFILE`].
++pub(super) fn device_proof(
++    sk: SpendingKey,
++    extra: [u8; BONSAI_KEY_BYTES],
++    blinding: [u8; KEY_BYTES],
++    message: [u8; MESSAGE_BYTES],
++) -> (Vec<u8>, BindingKey) {
++    let device = KeyBindingBenchmarkFixture::for_key(sk, extra, blinding, message, DEVICE_PROFILE);
++    let proof = device.prove().expect("prove key binding").to_bytes();
++    // The proof holds for its own statement, so a node that rejects it
++    // rejects the commitment or the message it was made for.
++    assert!(device.decode_and_verify(&proof));
++    (proof, device.key)
+ }
+ 
+ /// A key binding for a deterministic spending key, with its compiled key.
+@@ -349,14 +389,17 @@ impl KeyBindingBenchmarkFixture {
+             [0xb0; BONSAI_KEY_BYTES],
+             [0x42; KEY_BYTES],
+             [0x5a; MESSAGE_BYTES],
++            PROFILE,
+         )
+     }
+ 
++    /// As [`Self::build`], for the given witness and message under `profile`.
+     fn for_key(
+         sk: SpendingKey,
+         bonsai_key: [u8; BONSAI_KEY_BYTES],
+         blinding: [u8; KEY_BYTES],
+         message: [u8; MESSAGE_BYTES],
++        profile: OpeningProfile<'static>,
+     ) -> Self {
+         let inputs = preimages(&sk, &bonsai_key, &blinding);
+         let commitment = commitment_words(&sk, &bonsai_key, &blinding);
+@@ -365,7 +408,8 @@ impl KeyBindingBenchmarkFixture {
+             bonsai_key: Value::known(bonsai_key),
+             blinding: Value::known(blinding),
+         };
+-        let key = BindingKey::compile(&circuit).expect("compile key binding for Hinoki");
++        let key =
++            BindingKey::compile(&circuit, profile).expect("compile key binding for Hinoki");
+         Self {
+             inputs,
+             instances: instance(commitment, &message),
 --- a/src/circuit/recovery/note.rs
 +++ b/src/circuit/recovery/note.rs
 @@ -20,14 +20,14 @@ use crate::{
@@ -1424,7 +1542,7 @@
      debug_assert_eq!(
 --- a/src/circuit/recovery/testing.rs
 +++ b/src/circuit/recovery/testing.rs
-@@ -5,43 +5,258 @@
+@@ -5,43 +5,263 @@ use core::fmt;
  
  use crate::{
      builder::testing::arb_spendable_note,
@@ -1508,8 +1626,7 @@
 +/// The zero `C`. A node supplies it on a signed spend, and the keys don't
 +/// open it.
 +const NO_C: [u64; super::C_WORDS] = [0; super::C_WORDS];
- 
--/// The join-split of the pinned proof, with an input under each address scope.
++
 +/// Placeholder personalization of the digest that covers the effecting data
 +/// of every JoinSplit in a transaction.
 +const JOINSPLITS_PERSONALIZATION: &[u8; 16] = b"ZTxIdIrnJSplHash";
@@ -1534,6 +1651,8 @@
 +const FIXTURE_BONSAI_SECRET: [u8; BONSAI_SECRET_BYTES] = [1; BONSAI_SECRET_BYTES];
 +/// The secret of a Bonsai key that no note of the fixture carries.
 +const OTHER_BONSAI_SECRET: [u8; BONSAI_SECRET_BYTES] = [2; BONSAI_SECRET_BYTES];
++/// A blinding key other than the one the fixture's `C` uses.
++const OTHER_R: [u8; super::KEY_BYTES] = [12; super::KEY_BYTES];
 +/// The public seed of the fixture's Bonsai keys.
 +const FIXTURE_BONSAI_SEED: [u8; PUBLIC_KEY_BYTES / 2] = [3; PUBLIC_KEY_BYTES / 2];
 +
@@ -1541,7 +1660,8 @@
 +fn bonsai_key(mut secret: [u8; BONSAI_SECRET_BYTES]) -> SigningKey {
 +    SigningKey::from_seed(KeyMode::Regular, &mut secret, FIXTURE_BONSAI_SEED)
 +}
-+
+ 
+-/// The join-split of the pinned proof, with an input under each address scope.
 +/// `k`, the digest of a Bonsai public key that an authority note's tag
 +/// commits to.
 +fn bonsai_key_digest(key: &[u8; PUBLIC_KEY_BYTES]) -> [u8; FIELD_BYTES] {
@@ -1567,7 +1687,7 @@
 +
 +/// A hardware-wallet JoinSplit as a transaction would carry it, without its
 +/// proof. The fixture has no note ciphertexts. `SigHash` covers every field
-+/// but the anchor and the signature.
++/// but the anchor and the authorization.
 +#[derive(Clone)]
 +struct HwJoinSplit {
 +    mode: Mode,
@@ -1575,9 +1695,9 @@
 +    nullifiers: [Nullifier; NOTES],
 +    commitments: [ExtractedNoteCommitment; NOTES],
 +    value_balance: ValueSum,
-+    /// A signed spend's Bonsai signature over `SigHash`. A setup spend has
-+    /// none.
-+    signature: Vec<u8>,
++    /// A setup spend's binding proof with `SigHash` as its message, or a
++    /// signed spend's Bonsai signature over `SigHash`.
++    authorization: Vec<u8>,
 +}
 +
 +impl HwJoinSplit {
@@ -1649,24 +1769,27 @@
 +        }
 +    }
 +
-+    /// Whether a node finds the spend authorized. On a signed spend the
-+    /// attached key must have signed `SigHash` under the signed-spend
-+    /// context. A setup spend's binding proof isn't in the probe.
-+    fn authorized(&self) -> bool {
++    /// Whether a node finds the spend authorized. On a setup spend the
++    /// binding proof must verify under `binding` for the spend's `C`, with
++    /// `SigHash` as its message. On a signed spend the attached key must have
++    /// signed `SigHash` under the signed-spend context.
++    fn authorized(&self, binding: Option<&super::binding::BindingKey>) -> bool {
 +        match &self.mode {
-+            Mode::Setup(_) => true,
++            Mode::Setup(c) => binding
++                .is_some_and(|key| key.verify_for(*c, &self.sighash(), &self.authorization)),
 +            Mode::Signed(key) => zpq_blake2_160::verify(
 +                key,
 +                &self.sighash(),
 +                SIGNED_SPEND_CONTEXT,
-+                &self.signature,
++                &self.authorization,
 +            ),
 +        }
 +    }
 +}
 +
-+/// The spend of the pinned proof, with an input under each address scope.
-+fn spend_fixture() -> (IronwoodJoinSplit, HwJoinSplit) {
++/// The spend of the pinned proof, with an input under each address scope,
++/// and what [`spend_with_output_rho`] returns with it.
++fn spend_fixture() -> (IronwoodJoinSplit, HwJoinSplit, Option<super::binding::BindingKey>) {
 +    // Key-in-note probe: `NOTE_BREAK=zero` moves the first input's value to
 +    // the second, so the balance is unchanged.
 +    let inputs = if std::env::var("NOTE_BREAK").as_deref() == Ok("zero") {
@@ -1687,7 +1810,7 @@
 -        FIXTURE_OUTPUTS,
 -        ValueSum::from_raw(FIXTURE_BALANCE),
 -    )
-+    let (circuit, spend) = spend_fixture();
++    let (circuit, spend, _) = spend_fixture();
 +    (circuit, spend.instance())
  }
  
@@ -1695,26 +1818,28 @@
  /// A join-split with the given note values and signed public balance under one
  /// spending key.
  pub(super) fn fixture_with_values(
-@@ -63,6 +278,18 @@
+@@ -63,6 +283,20 @@ pub(super) fn fixture_with_output_rho(
      value_balance: ValueSum,
      rho_from: [usize; NOTES],
  ) -> (IronwoodJoinSplit, Instance) {
-+    let (circuit, spend) = spend_with_output_rho(inputs, outputs, value_balance, rho_from);
++    let (circuit, spend, _) = spend_with_output_rho(inputs, outputs, value_balance, rho_from);
 +    (circuit, spend.instance())
 +}
 +
 +/// The join-split of [`fixture_with_output_rho`] and the hardware-wallet
-+/// spend that carries it. A signed spend is signed with the fixture's key.
++/// spend that carries it. A signed spend is signed with the fixture's key. A
++/// setup spend carries the device's binding proof, and the key a node
++/// verifies that proof with is returned too.
 +fn spend_with_output_rho(
 +    inputs: [u64; NOTES],
 +    outputs: [u64; NOTES],
 +    value_balance: ValueSum,
 +    rho_from: [usize; NOTES],
-+) -> (IronwoodJoinSplit, HwJoinSplit) {
++) -> (IronwoodJoinSplit, HwJoinSplit, Option<super::binding::BindingKey>) {
      let mut runner = TestRunner::deterministic();
      let base = |runner: &mut TestRunner, amount| {
          arb_spendable_note(NoteValue::from_raw(amount), NoteVersion::V3)
-@@ -73,51 +300,156 @@
+@@ -73,51 +307,158 @@ pub(super) fn fixture_with_output_rho(
      let (sk, first, _, _) = base(&mut runner, inputs[0]);
      let (_, second, _, _) = base(&mut runner, inputs[1]);
      let fvk = FullViewingKey::from(&sk);
@@ -1738,10 +1863,12 @@
 +    // the nullifier of the larger number reduced mod `q_P`. That is a second
 +    // nullifier for the same note.
 +    //
-+    // Two more break a node's check of a signed spend, not the proof. With
-+    // `message` the device's signature is for the same transaction with its
-+    // outputs swapped. With `key` the spend attaches another key, which signs
-+    // it correctly, while the note still carries the device's.
++    // Three more break a node's check, not the proof. With `message` the
++    // device's binding proof or signature is for the same transaction with
++    // its outputs swapped. With `binding` a setup spend's binding proof is
++    // for a `C` under another blinding key. With `key` a signed spend
++    // attaches another key, which signs it correctly, while the note still
++    // carries the device's.
 +    let signed = match std::env::var("NOTE_MODE").as_deref() {
 +        Ok("setup") => false,
 +        Ok("signed") | Err(_) => true,
@@ -1866,7 +1993,7 @@
 -            scope: Value::known(scopes[index]),
 -        }
 +        nullifier_with(nk, &notes[index], cm)
-     });
++    });
 +
 +    let input_notes = core::array::from_fn(|index| InputNote {
 +        note: Value::known(notes[index]),
@@ -1880,7 +2007,7 @@
 +            .unwrap(),
 +        ),
 +        scope: Value::known(scopes[index]),
-+    });
+     });
      let notes_out: [Note; NOTES] = core::array::from_fn(|index| {
          let (_, note, _, _) = base(&mut runner, outputs[index]);
          let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
@@ -1899,7 +2026,7 @@
          Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
      });
      let output_notes = notes_out.each_ref().map(|note| {
-@@ -131,21 +463,60 @@
+@@ -131,19 +472,74 @@ pub(super) fn fixture_with_output_rho(
              rseed: Value::known(*note.rseed()),
          }
      });
@@ -1928,21 +2055,37 @@
 +            }
 +        }),
          value_balance,
-+        signature: Vec::new(),
-     };
-+    if signed {
-+        let mut signer = bonsai;
-+        if broken == "key" {
-+            signer = bonsai_key(OTHER_BONSAI_SECRET);
-+            spend.mode = Mode::Signed(signer.public_key());
-+        }
-+        let mut message = spend.clone();
-+        if broken == "message" {
-+            message.commitments.reverse();
-+        }
-+        let signature = signer.sign(&message.sighash(), SIGNED_SPEND_CONTEXT);
-+        spend.signature = signature.expect("the context is short").to_vec();
++        authorization: Vec::new(),
++    };
++    let mut signer = bonsai;
++    if signed && broken == "key" {
++        signer = bonsai_key(OTHER_BONSAI_SECRET);
++        spend.mode = Mode::Signed(signer.public_key());
 +    }
++    // The transaction whose `SigHash` the device proves or signs over.
++    let mut message = spend.clone();
++    if broken == "message" {
++        message.commitments.reverse();
++    }
++    let binding = if signed {
++        let signature = signer.sign(&message.sighash(), SIGNED_SPEND_CONTEXT);
++        spend.authorization = signature.expect("the context is short").to_vec();
++        None
++    } else {
++        let blinding = if broken == "binding" {
++            OTHER_R
++        } else {
++            super::TEST_R
++        };
++        let (proof, key) = super::binding::device_proof(
++            sk.clone(),
++            super::TEST_EXTRA,
++            blinding,
++            message.sighash(),
++        );
++        spend.authorization = proof;
++        Some(key)
+     };
      let circuit = IronwoodJoinSplit {
 -        sk: Value::known(sk),
 +        fvk: Value::known(keys),
@@ -1950,9 +2093,9 @@
          outputs: output_notes,
      };
 -    (circuit, instance)
-+    (circuit, spend)
- }
- 
++    (circuit, spend, binding)
++}
++
 +/// The public input columns a node builds for `spend`.
 +fn node_instances(spend: &HwJoinSplit) -> [Vec<Fp>; INSTANCE_COLUMNS] {
 +    spend
@@ -1960,26 +2103,26 @@
 +        .to_halo2_instance()
 +        .try_into()
 +        .expect("recovery instance columns")
-+}
-+
+ }
+ 
  /// The two-input, two-output recovery witness and its compiled key: the same
- /// key, profile and proof as the pinned Recovery proof.
- pub struct RecoveryBenchmarkFixture {
-@@ -153,6 +524,8 @@
+@@ -153,6 +549,10 @@ pub struct RecoveryBenchmarkFixture {
      key: RecoveryKey,
      instances: [Vec<Fp>; INSTANCE_COLUMNS],
      paths: [RecoveryPath; NOTES],
 +    /// The spend as a transaction carries it, which a node checks.
 +    spend: HwJoinSplit,
++    /// The key a node verifies a setup spend's binding proof with.
++    binding: Option<super::binding::BindingKey>,
  }
  
  impl fmt::Debug for RecoveryBenchmarkFixture {
-@@ -199,21 +572,112 @@
+@@ -199,21 +599,121 @@ impl RecoveryBenchmarkFixture {
      fn build_with_key(
          compile: impl FnOnce(&IronwoodJoinSplit<true>) -> Result<RecoveryKey, String>,
      ) -> Self {
 -        let (circuit, instance) = join_split_fixture();
-+        let (circuit, spend) = spend_fixture();
++        let (circuit, spend, binding) = spend_fixture();
          let circuit = circuit.with_blake2b::<true>();
          let key = compile(&circuit).expect("compile Recovery for Hinoki");
          let paths = paths(&circuit).expect("membership witness");
@@ -2004,19 +2147,28 @@
 +            instances,
              paths,
 +            spend,
-         }
-     }
- 
++            binding,
++        }
++    }
++
 +    /// Whether a node finds the spend authorized, apart from its proof.
 +    pub fn authorized(&self) -> bool {
-+        self.spend.authorized()
++        self.spend.authorized(self.binding.as_ref())
++    }
++
++    /// The encoded size of the spend's binding proof or signature.
++    pub fn authorization_bytes(&self) -> usize {
++        self.spend.authorization.len()
 +    }
 +
 +    /// A node's check of `spend` with `proof`: the spend is authorized, and
 +    /// the proof verifies for the public inputs the node builds.
 +    fn node_check(&self, spend: &HwJoinSplit, proof: &HinokiProof) -> Result<(), &'static str> {
-+        if !spend.authorized() {
-+            return Err("the attached key didn't sign SigHash");
++        if !spend.authorized(self.binding.as_ref()) {
++            return Err(match spend.mode {
++                Mode::Setup(_) => "the binding proof isn't for this C and SigHash",
++                Mode::Signed(_) => "the attached key didn't sign SigHash",
++            });
 +        }
 +        if !self.key.verify_instances(&node_instances(spend), proof) {
 +            return Err("the proof fails for the public inputs a node builds");
@@ -2052,10 +2204,10 @@
 +        balanced.value_balance = ValueSum::zero();
 +        for changed in [&setup, &rekeyed, &swapped_inputs, &swapped_outputs, &balanced] {
 +            assert_ne!(changed.sighash(), sighash);
-+        }
+         }
 +
 +        let mut transparent = self.spend.clone();
-+        transparent.signature = bonsai_key(FIXTURE_BONSAI_SECRET)
++        transparent.authorization = bonsai_key(FIXTURE_BONSAI_SECRET)
 +            .sign(&sighash, TRANSPARENT_CONTEXT)
 +            .expect("the context is short")
 +            .to_vec();
@@ -2063,11 +2215,11 @@
 +            key,
 +            &sighash,
 +            TRANSPARENT_CONTEXT,
-+            &transparent.signature
++            &transparent.authorization
 +        ));
 +        assert!(self.node_check(&transparent, proof).is_err());
-+    }
-+
+     }
+ 
 +    /// Verify that changing the public C alone breaks the check.
 +    pub fn check_c(&self,proof:&HinokiProof) {
 +        let mut changed = self.instances.clone();

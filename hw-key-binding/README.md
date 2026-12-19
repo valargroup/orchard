@@ -7,3 +7,4 @@ Raw measurements behind the Outline note [Hardware wallet key binding](https://v
 - `data/joinsplit-baseline.log`: the full JoinSplit bench run.
 - `data/provenance.json`: machine, toolchain and revisions.
 - `sighash.md`: what `SigHash` covers for hardware-wallet JoinSplits, and what nodes and the device do with it.
+- `note-commitment-binding.md`: why note commitments stay binding against a quantum attacker when `rcm` can be derived under ZIP 2005's byte or the authority byte.

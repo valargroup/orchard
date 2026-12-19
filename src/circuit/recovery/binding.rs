@@ -54,7 +54,7 @@ use super::{
     keys::{legacy_key_limbs, spend_validating_key_x},
     prf_expand::{prf_expand, ASK_DOMAIN, LEGACY_RIVK_DOMAIN, NK_DOMAIN},
     proof::PROFILE,
-    Fp, KEY_BYTES, ROW_LOG,
+    Fp, KEY_BYTES,
 };
 
 /// Placeholder `PRF^expand` domain for the binding commitment. A real deployment
@@ -77,6 +77,11 @@ const HASH_CALLS: usize = 4;
 /// Three-operand word additions for the delegated BLAKE2b calls. The JoinSplit
 /// gives 1,400 to its sixteen compressions, and this statement has five.
 const WORD_ADDITIONS: usize = 440;
+
+/// Circuit domain size and witness grid rows. The witness is 2^20 bits either
+/// way. 2^14 rows of 64 columns, the JoinSplit's width, take about half the
+/// field products of the JoinSplit's 2^16 rows, and 2^12 doesn't fit.
+const ROW_LOG: u32 = 14;
 
 /// The witness of the key-binding statement.
 struct KeyBinding {
@@ -250,7 +255,7 @@ const DEVICE_PROFILE: halo2_proofs::plonk::hinoki::OpeningProfile<'static> =
         ladder: "beep-mask-pallas-compact:4-7~12-11",
         recursive_k: 3,
         query_grinding: 13,
-        row_log: Some(16),
+        row_log: Some(ROW_LOG as usize),
         final_log: 0,
     };
 

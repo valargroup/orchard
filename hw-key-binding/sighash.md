@@ -108,15 +108,15 @@ The device computes all of `SigHash` itself, from the transaction bytes it parse
 - The Sapling, Orchard and Ironwood bundle digests. An absent bundle still contributes its fixed empty digest, as ZIP 229 defines it.
 - `joinsplits_digest`, over every JoinSplit in the transaction, not only its own.
 
-It hashes the fields as the transaction gives them. For its own JoinSplits it first checks the fields that the soundness note's device rules name:
+It hashes the fields as the transaction gives them, except a signed spend's first output, which it builds itself. For its own JoinSplits it first fixes the fields that the soundness note's device rules name:
 
-- **Setup spend.** `SigHash` covers `C`, so `C` comes first. The device picks `r` and `extra` and returns `C`, `r` and `extra`. The phone needs `r` and `extra` to prove that the keys open `C` and to tag the first output. It puts `C` in the transaction. Then the device checks that the transaction's `C` is that one, computes `SigHash` and proves.
-- **Signed spend.** The device checks that `bonsaiPk` is the key it derives for the first input, then signs `SigHash` under `ZcashJ`. This replaces the check that the key's digest is the spend's `k`, since `k` isn't a field.
-- **Both.** It recomputes the first output's commitment (D2) and compares it with `cmx_1`.
+- **Setup spend.** `SigHash` covers `C`, so `C` comes first. The device picks `r` and `extra` and returns `C`, `r` and `extra`. The phone needs `r` and `extra` to prove that the keys open `C` and to tag the first output. It puts `C` in the transaction. Then the device checks that the transaction's `C` is that one, recomputes the first output's commitment (D2) and compares it with `cmx_1`, computes `SigHash` and proves. That's two trips between the phone and the device.
+- **Signed spend.** `SigHash` covers the first output, and that output is built from the next key, which only the device can derive. So the phone sends the transaction without `cmx_1` and `enc_1`. The device checks that `bonsaiPk` is the key it derives for the first input. This replaces the check that the key's digest is the spend's `k`, since `k` isn't a field. It derives the next key for the first output's ρ, which is `nf_1`, builds that output and its encryption fields (D2), and puts `cmx_1` and `enc_1` in the transaction. Then it computes `SigHash` and signs it under `ZcashJ`. It returns the signature, `bonsaiPk`, `cmx_1`, `enc_1` and the next key's digest. The phone needs the digest to open the first output in the proof, which it makes last, since `SigHash` doesn't cover proofs. That's one trip.
+- **Both.** The first output goes to the device's own internal (change) address.
 
-Before it proves or signs, it also checks the transaction against what it shows the user, as Keystone does for Orchard today. For each of its JoinSplits, `nf_1` and `nf_2` are the nullifiers of the notes it's spending, `cmx_2` and both outputs' encryption fields match the payment it shows, and `vNet` balances the values. It checks or shows the transparent inputs and outputs, the fee and any other bundle the same way. D1 needs this, because `SigHash` fixes the transaction but not what the user was told.
+Before it proves or signs, it also checks the transaction against what it shows the user, as Keystone does for Orchard today. For each of its JoinSplits, `nf_1` and `nf_2` are the nullifiers of the notes it's spending, `cmx_2` and `enc_2` match the payment it shows, a setup spend's `enc_1` matches its first output, and `vNet` balances the values. It checks or shows the transparent inputs and outputs, the fee and any other bundle the same way. D1 needs this, because `SigHash` fixes the transaction but not what the user was told.
 
-It makes one binding proof or signature for each of its JoinSplits, all over the same `SigHash`. It doesn't need `T`, and it doesn't compute `k` for nodes.
+It makes one binding proof or signature for each of its JoinSplits, all over the same `SigHash`. With several signed spends in one transaction, it builds every first output before it computes `SigHash`. It doesn't need `T`, and it doesn't compute `k` for nodes.
 
 ## What each part stops
 

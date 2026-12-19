@@ -105,14 +105,16 @@ For each hardware-wallet JoinSplit the node builds the JoinSplit proof's public 
 The device computes all of `SigHash` itself, from the transaction bytes it parsed. It never proves or signs over a digest it's given (D1). That means:
 
 - `header_digest`, and the transparent digests. With transparent inputs it needs each spent coin's value and script, as hardware wallets already do for version 5.
-- The Sapling, Orchard and Ironwood bundle digests, if the transaction has those bundles.
+- The Sapling, Orchard and Ironwood bundle digests. An absent bundle still contributes its fixed empty digest, as ZIP 229 defines it.
 - `joinsplits_digest`, over every JoinSplit in the transaction, not only its own.
 
 It hashes the fields as the transaction gives them. For its own JoinSplits it first checks the fields that the soundness note's device rules name:
 
-- **Setup spend.** `SigHash` covers `C`, so `C` comes first. The device picks `r` and `extra` and returns `C`. The phone puts `C` in the transaction. Then the device checks that the transaction's `C` is that one, computes `SigHash` and proves.
+- **Setup spend.** `SigHash` covers `C`, so `C` comes first. The device picks `r` and `extra` and returns `C`, `r` and `extra`. The phone needs `r` and `extra` to prove that the keys open `C` and to tag the first output. It puts `C` in the transaction. Then the device checks that the transaction's `C` is that one, computes `SigHash` and proves.
 - **Signed spend.** The device checks that `bonsaiPk` is the key it derives for the first input, then signs `SigHash` under `ZcashJ`. This replaces the check that the key's digest is the spend's `k`, since `k` isn't a field.
 - **Both.** It recomputes the first output's commitment (D2) and compares it with `cmx_1`.
+
+Before it proves or signs, it also checks the transaction against what it shows the user, as Keystone does for Orchard today. For each of its JoinSplits, `nf_1` and `nf_2` are the nullifiers of the notes it's spending, `cmx_2` and both outputs' encryption fields match the payment it shows, and `vNet` balances the values. It checks or shows the transparent inputs and outputs, the fee and any other bundle the same way. D1 needs this, because `SigHash` fixes the transaction but not what the user was told.
 
 It makes one binding proof or signature for each of its JoinSplits, all over the same `SigHash`. It doesn't need `T`, and it doesn't compute `k` for nodes.
 
@@ -138,7 +140,9 @@ The fixture's node builds the public inputs from the table above, computing `Sig
 
 On a setup spend it verifies a real binding proof for the spend's `C` with `SigHash` as its message, under the opening profile the Keystone proves with, and then the proof. Two more break cases are rejected the same way: `message`, a binding proof whose message is another transaction's `SigHash`, and `binding`, a binding proof for another `C`.
 
-Not in the probe: `enc`, N5, which needs two JoinSplits, and the other children of the txid digest.
+In both modes the fixture also checks that changing the mode, `C` or the Bonsai key, the order of the nullifiers or commitments, or the balance changes `SigHash`, and that moving the anchor doesn't.
+
+Not in the probe: `enc`, N5, which needs two JoinSplits, the other children of the txid digest, and the chain state a node checks against, its accepted anchors and spent nullifiers.
 
 ## Open
 

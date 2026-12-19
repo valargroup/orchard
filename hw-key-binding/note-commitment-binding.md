@@ -30,7 +30,7 @@ cmx             = Extract(cm)
 - Two openings are different when the triples differ. So one `rseed` and `noterepr` under the two bytes count as two openings.
 - `r_P` is the order of the Pallas group, about 2^254.
 
-**Claim (A2).** A quantum attacker that makes `q` hash queries finds two different openings of one `cmx` with probability at most about `q³ / r_P`.
+**Claim (A2).** A quantum attacker that makes `q` hash queries finds two different openings of one `cmx` with probability `O(q³ / r_P)`. As in ZIP 2005's [accounting normalization](https://github.com/zcash/zips/blob/f495053860b72a96f16c29a9f7f3ea36d85cd9ca/zips/zip-2005.md#L1617-L1629), `q` includes the queries that derive the two openings it outputs, which adds at most two queries. Without that, an attacker that output two openings it never hashed would win with probability `2 / r_P` at `q = 0`.
 
 ## ZIP 2005's argument
 

@@ -233,13 +233,18 @@ reads them from there too. Size is unchanged in both modes: 1316503 slots,
 arithmetic_bits=2817749, binary_only_bits=872469, 43/64 columns.
 
 check_node runs on the first proof of every run. The node accepts the spend
-in both modes. On a signed spend it also checks that SigHash changes when
-the mode, the key, the order of the nullifiers, the order of the
-commitments or the balance changes, that it doesn't change when the anchor
-does, and that a signature the same key made under "ZcashT" verifies under
-that context and is rejected under this one. Rerun with the anchor left out:
-both modes pass, message and key are rejected by the node, and input still
-fails to prove.
+in both modes. In both modes it also checks that SigHash changes when the
+mode, C or the Bonsai key, the order of the nullifiers, the order of the
+commitments or the balance changes, and that it doesn't change when the
+anchor does. On a signed spend it also checks that a signature the same key
+made under "ZcashT" verifies under that context and is rejected under this
+one.
+
+A mutant that leaves C out of a setup spend's SigHash fails check_node at
+the C change. The mutant isn't in the patch. Rerun with the setup checks
+in: both modes pass (setup: binding proof 60334 B, node authorization
+13.8 ms; signed: signature 7812 B, 56 us), the four node cases below are
+rejected with the same messages, and c still fails to prove.
 
 Four NOTE_BREAK cases make a proof that verifies for the prover's public
 inputs, and the node rejects the spend. On a signed spend:

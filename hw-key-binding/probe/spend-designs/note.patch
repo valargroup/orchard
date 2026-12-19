@@ -1660,8 +1660,7 @@
 +fn bonsai_key(mut secret: [u8; BONSAI_SECRET_BYTES]) -> SigningKey {
 +    SigningKey::from_seed(KeyMode::Regular, &mut secret, FIXTURE_BONSAI_SEED)
 +}
- 
--/// The join-split of the pinned proof, with an input under each address scope.
++
 +/// `k`, the digest of a Bonsai public key that an authority note's tag
 +/// commits to.
 +fn bonsai_key_digest(key: &[u8; PUBLIC_KEY_BYTES]) -> [u8; FIELD_BYTES] {
@@ -1684,7 +1683,8 @@
 +    /// input's tag commits to.
 +    Signed([u8; PUBLIC_KEY_BYTES]),
 +}
-+
+ 
+-/// The join-split of the pinned proof, with an input under each address scope.
 +/// A hardware-wallet JoinSplit as a transaction would carry it, without its
 +/// proof. The fixture has no note ciphertexts. `SigHash` covers every field
 +/// but the anchor and the authorization.
@@ -2117,7 +2117,7 @@
  }
  
  impl fmt::Debug for RecoveryBenchmarkFixture {
-@@ -199,21 +599,121 @@ impl RecoveryBenchmarkFixture {
+@@ -199,21 +599,133 @@ impl RecoveryBenchmarkFixture {
      fn build_with_key(
          compile: impl FnOnce(&IronwoodJoinSplit<true>) -> Result<RecoveryKey, String>,
      ) -> Self {
@@ -2148,9 +2148,9 @@
              paths,
 +            spend,
 +            binding,
-+        }
-+    }
-+
+         }
+     }
+ 
 +    /// Whether a node finds the spend authorized, apart from its proof.
 +    pub fn authorized(&self) -> bool {
 +        self.spend.authorized(self.binding.as_ref())
@@ -2176,21 +2176,29 @@
 +        Ok(())
 +    }
 +
-+    /// Key-in-note probe: a node accepts the spend with `proof`. On a signed
-+    /// spend, each field that `SigHash` covers changes it, the anchor doesn't,
-+    /// and a node rejects a signature that the same key made under the
++    /// Key-in-note probe: a node accepts the spend with `proof`. In either
++    /// mode, each field that `SigHash` covers changes it, including the mode
++    /// and `C` or the Bonsai key, and the anchor doesn't. On a signed spend a
++    /// node also rejects a signature that the same key made under the
 +    /// transparent context.
 +    pub fn check_node(&self, proof: &HinokiProof) {
 +        self.node_check(&self.spend, proof).expect("node");
-+        let Mode::Signed(key) = &self.spend.mode else {
-+            return;
-+        };
 +        let sighash = self.spend.sighash();
 +
-+        let mut setup = self.spend.clone();
-+        setup.mode = Mode::Setup(NO_C);
++        let mut other_mode = self.spend.clone();
 +        let mut rekeyed = self.spend.clone();
-+        rekeyed.mode = Mode::Signed(bonsai_key(OTHER_BONSAI_SECRET).public_key());
++        match &self.spend.mode {
++            Mode::Setup(c) => {
++                other_mode.mode = Mode::Signed(bonsai_key(FIXTURE_BONSAI_SECRET).public_key());
++                let mut c = *c;
++                c[0] ^= 1;
++                rekeyed.mode = Mode::Setup(c);
++            }
++            Mode::Signed(_) => {
++                other_mode.mode = Mode::Setup(NO_C);
++                rekeyed.mode = Mode::Signed(bonsai_key(OTHER_BONSAI_SECRET).public_key());
++            }
++        }
 +        // The anchor is authorizing data, as in ZIP 229, so the phone can
 +        // re-anchor without a new signature.
 +        let mut moved = self.spend.clone();
@@ -2202,9 +2210,13 @@
 +        swapped_outputs.commitments.reverse();
 +        let mut balanced = self.spend.clone();
 +        balanced.value_balance = ValueSum::zero();
-+        for changed in [&setup, &rekeyed, &swapped_inputs, &swapped_outputs, &balanced] {
++        for changed in [&other_mode, &rekeyed, &swapped_inputs, &swapped_outputs, &balanced] {
 +            assert_ne!(changed.sighash(), sighash);
-         }
++        }
++
++        let Mode::Signed(key) = &self.spend.mode else {
++            return;
++        };
 +
 +        let mut transparent = self.spend.clone();
 +        transparent.authorization = bonsai_key(FIXTURE_BONSAI_SECRET)
@@ -2218,8 +2230,8 @@
 +            &transparent.authorization
 +        ));
 +        assert!(self.node_check(&transparent, proof).is_err());
-     }
- 
++    }
++
 +    /// Verify that changing the public C alone breaks the check.
 +    pub fn check_c(&self,proof:&HinokiProof) {
 +        let mut changed = self.instances.clone();

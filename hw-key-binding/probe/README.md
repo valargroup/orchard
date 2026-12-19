@@ -132,6 +132,14 @@ adds a `CASES` selector to the bench.
   rejects forgeries. Output in `../data/spend-bonsai-shrink.txt`.
 - `memory.patch`: heap counts for the in-proof Bonsai variant. Output in
   `../data/spend-bonsai-memory.txt`.
+- `blake2s-tree.py` (run on a stack after its patches, with the worktree as
+  its argument): copies `blake2s_probe.rs` in and makes
+  `RECOVERY_TREE_HASH=blake2s` hash the recovery tree with BLAKE2s, in the
+  circuit and in the native tree. It edits by exact text, so it runs on the
+  `originals.patch` stack and on the `note.patch` stack. The gadget repeats
+  halo2's shared add and carry code, so both hashes are counted the same
+  way, and a test checks it against Python's `hashlib.blake2s`. Output in
+  `../data/spend-blake2s.txt`.
 
 `measure.patch` applies last, on top of any of these stacks, and adds one
 timing bench and one heap bench that measure every variant the same way:

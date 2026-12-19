@@ -1,0 +1,231 @@
+BLAKE2s recovery tree probe, 2026-12-19.
+
+blake2s-tree.py swaps the recovery tree's hash from BLAKE3 to BLAKE2s, in the
+circuit and in the native tree, when RECOVERY_TREE_HASH=blake2s is set. A leaf
+and each node is one BLAKE2s-256 compression of 64 bytes, separated by the
+personalization in the parameter block, which costs no gates. The gadget,
+blake2s_probe.rs, repeats halo2's shared add, carry and constant-folding code
+(`utilities::binary_arx`, crate-private), so both hashes take word additions
+from the same membership budget and are counted the same way. Its test checks
+it against Python's hashlib.blake2s. The tree path test
+(membership_matches_native_and_rejects_noncanonical_leaves) passes with the
+swap on.
+
+Stacks, at 22d26045:
+  today  keystone-spend.patch + originals.patch, CASES=plain
+  note   keystone-spend.patch + originals.patch + note.patch, CASES=note
+         (signed spend unless NOTE_MODE=setup)
+then python3 hw-key-binding/probe/spend-designs/blake2s-tree.py . in each.
+One M3 Ultra thread, Rust 1.97.1, -C target-cpu=native, HALO2_FULL_BITZ_TRACE=1.
+
+Size (deterministic)
+
+variant        tree     binary slots  packed_words  columns  arithmetic_bits  binary_only_bits
+today          BLAKE3   1301396       32768 (2^22)  44/64    2883399          819374
+today          BLAKE2s  1588342       65536 (2^23)  44/64    2879619          1110100
+note           BLAKE3   1316503       32768 (2^22)  43/64    2817749          872469
+note           BLAKE2s  1603441       65536 (2^23)  43/64    2814347          1162809
+
+The swap adds 286,946 binary slots and about 290,000 binary-only bits to
+either JoinSplit. A 2^22 grid holds about 3,765,600 witness bits (arithmetic
+bits rounded up to whole 65,536-bit columns, plus binary-only bits; see
+spend-note.txt). With BLAKE2s, today's needs 2,883,584 + 1,110,100 =
+3,993,684 and note needs 2,818,048 + 1,162,809 = 3,980,857, about 228,000
+and 215,000 over. Moving additions between word additions and binary gates
+doesn't close it. Giving up one arithmetic column's worth of word additions
+(about 950 of them) saves 65,536 arithmetic bits and adds about 57,900
+binary-only bits, so about 7,600 net.
+
+A 2^23 grid holds about 7.95M witness bits at 49 columns (a fill test on a
+2^23 probe stack: 49 x 65,536 = 3,211,264 arithmetic plus about 4.74M
+binary-only). So both BLAKE2s JoinSplits have roughly 4M bits free at 2^23
+(derived, not filled).
+
+Timing
+
+Three rounds, each running today BLAKE3, today BLAKE2s, note BLAKE3 and note
+BLAKE2s in turn, 5 timed proofs after a warm-up per run, so 15 a row. Load
+averages were 6 to 7.7 throughout, so absolute times run about 10% above
+spend-uniform.md's. Compare within this table.
+
+variant                   prove ms median (min-max)  verify ms median (min-max)  proof B median
+today, BLAKE3             366.1 (350-390)            83.9 (82.3-87.1)            63054
+today, BLAKE2s            489.7 (467-518)            105.1 (103.2-109.1)         69744
+note, BLAKE3              367.5 (351-402)            87.4 (84.0-90.1)            62778
+note, BLAKE2s             490.3 (472-531)            108.3 (104.6-111.5)         69980
+note setup, BLAKE2s (5)   491.7 (479-511)            108.4 (106.1-110.5)         69788
+
+BLAKE2s adds about 123 ms to proving (+34%), 21 ms to verifying (+25%) and
+6.7 to 7.2 KB to the proof, the same for both. Note stays about 3 ms slower
+to verify than today's under either tree.
+
+Hinoki's own hash on a Keystone (estimate, not measured)
+
+The prover also uses BLAKE3 for Merkle leaves and nodes, the transcript and
+proof-of-work grinding. The 109.4 s binding run in device-bench.log hashed
+27,069 nodes and 26,523 leaves (1,547,680 bytes) and made 107,183 grinding
+tries. At the device's measured BLAKE3 rates (PQ_BENCH.md: 25 us a node,
+99 us a KB, 21 us a grinding try, with a short leaf costing between its bytes
+and a node) that is about 3.1 to 3.6 s. If all of it cost 10/7 as much under
+BLAKE2s, the binding proof would take about 1.5 s more, about 111 s. Proof
+size doesn't change, since both hashes output 32 bytes.
+
+Raw output
+load before: 7.68 7.19 7.33
+### today, BLAKE3 tree, round 1 :: CASES=plain
+keystone Plain: binary slots 1301396
+separated binary witness arithmetic_bits=2883399 arithmetic_padding=185 word_addition_bits=482022 binary_only_bits=819374
+sample plain 0 387.419 85.934 62990
+sample plain 1 374.368 86.075 63406
+sample plain 2 362.650 83.519 62990
+sample plain 3 358.218 85.973 63150
+sample plain 4 373.007 82.685 63470
+sample plain 5 366.074 83.074 63246
+plain: packed_words 32768 columns 44/64 prove 366 ms verify 84 ms proof 63246 B
+load after: 7.27 7.12 7.30
+load before: 7.27 7.12 7.30
+### today, BLAKE2s tree, round 1 :: CASES=plain RECOVERY_TREE_HASH=blake2s
+keystone Plain: binary slots 1588342
+separated binary witness arithmetic_bits=2879619 arithmetic_padding=3965 word_addition_bits=478242 binary_only_bits=1110100
+sample plain 0 494.292 104.549 70032
+sample plain 1 489.659 103.645 70288
+sample plain 2 517.839 106.305 69712
+sample plain 3 507.553 106.599 69968
+sample plain 4 500.408 103.214 70128
+sample plain 5 503.532 105.101 69552
+plain: packed_words 65536 columns 44/64 prove 504 ms verify 105 ms proof 69968 B
+load after: 6.86 7.03 7.27
+load before: 6.86 7.03 7.27
+### key in the note, BLAKE3 tree, round 1 :: CASES=note
+keystone Note: binary slots 1316503
+separated binary witness arithmetic_bits=2817749 arithmetic_padding=299 word_addition_bits=444034 binary_only_bits=872469
+sample note 0 368.076 84.092 62650
+sample note 1 367.509 86.096 62298
+sample note 2 376.039 88.543 63162
+sample note 3 364.066 85.392 63258
+sample note 4 350.801 88.521 62682
+sample note 5 358.247 84.023 63290
+note: packed_words 32768 columns 43/64 prove 364 ms verify 86 ms proof 63162 B
+load after: 6.50 6.95 7.23
+load before: 6.50 6.95 7.23
+### key in the note, BLAKE2s tree, round 1 :: CASES=note RECOVERY_TREE_HASH=blake2s
+keystone Note: binary slots 1603441
+separated binary witness arithmetic_bits=2814347 arithmetic_padding=3701 word_addition_bits=440632 binary_only_bits=1162809
+sample note 0 498.621 107.344 69948
+sample note 1 498.800 111.496 70428
+sample note 2 490.348 105.903 70268
+sample note 3 471.607 106.654 69564
+sample note 4 475.572 109.269 69436
+sample note 5 481.544 107.582 69820
+note: packed_words 65536 columns 43/64 prove 482 ms verify 108 ms proof 69820 B
+load after: 6.45 6.91 7.22
+load before: 6.45 6.91 7.22
+### today, BLAKE3 tree, round 2 :: CASES=plain
+keystone Plain: binary slots 1301396
+separated binary witness arithmetic_bits=2883399 arithmetic_padding=185 word_addition_bits=482022 binary_only_bits=819374
+sample plain 0 379.417 82.872 63278
+sample plain 1 369.383 85.779 63054
+sample plain 2 389.709 83.879 63118
+sample plain 3 371.928 84.129 62734
+sample plain 4 385.652 84.398 62798
+sample plain 5 372.613 87.078 62766
+plain: packed_words 32768 columns 44/64 prove 373 ms verify 84 ms proof 62798 B
+load after: 6.70 6.95 7.23
+load before: 6.70 6.95 7.23
+### today, BLAKE2s tree, round 2 :: CASES=plain RECOVERY_TREE_HASH=blake2s
+keystone Plain: binary slots 1588342
+separated binary witness arithmetic_bits=2879619 arithmetic_padding=3965 word_addition_bits=478242 binary_only_bits=1110100
+sample plain 0 481.739 107.294 68976
+sample plain 1 471.724 104.379 69680
+sample plain 2 484.643 104.310 69616
+sample plain 3 480.720 104.947 69744
+sample plain 4 488.342 104.280 70224
+sample plain 5 494.521 103.940 69744
+plain: packed_words 65536 columns 44/64 prove 485 ms verify 104 ms proof 69744 B
+load after: 6.82 6.97 7.23
+load before: 6.82 6.97 7.23
+### key in the note, BLAKE3 tree, round 2 :: CASES=note
+keystone Note: binary slots 1316503
+separated binary witness arithmetic_bits=2817749 arithmetic_padding=299 word_addition_bits=444034 binary_only_bits=872469
+sample note 0 364.745 87.528 63034
+sample note 1 370.885 84.616 62778
+sample note 2 402.407 87.340 62394
+sample note 3 385.990 84.805 62650
+sample note 4 394.363 87.425 62330
+sample note 5 363.957 84.974 63034
+note: packed_words 32768 columns 43/64 prove 386 ms verify 85 ms proof 62650 B
+load after: 6.84 6.97 7.23
+load before: 6.84 6.97 7.23
+### key in the note, BLAKE2s tree, round 2 :: CASES=note RECOVERY_TREE_HASH=blake2s
+keystone Note: binary slots 1603441
+separated binary witness arithmetic_bits=2814347 arithmetic_padding=3701 word_addition_bits=440632 binary_only_bits=1162809
+sample note 0 482.751 108.719 69596
+sample note 1 489.868 104.604 70556
+sample note 2 492.729 108.316 69116
+sample note 3 478.197 109.033 70236
+sample note 4 503.940 105.554 69692
+sample note 5 488.074 106.387 70172
+note: packed_words 65536 columns 43/64 prove 490 ms verify 106 ms proof 70172 B
+load after: 6.80 6.95 7.22
+load before: 6.80 6.95 7.22
+### today, BLAKE3 tree, round 3 :: CASES=plain
+keystone Plain: binary slots 1301396
+separated binary witness arithmetic_bits=2883399 arithmetic_padding=185 word_addition_bits=482022 binary_only_bits=819374
+sample plain 0 372.005 82.968 62894
+sample plain 1 353.204 82.307 62990
+sample plain 2 363.316 83.348 62446
+sample plain 3 349.517 84.660 62926
+sample plain 4 365.502 82.410 63214
+sample plain 5 359.374 83.087 63118
+plain: packed_words 32768 columns 44/64 prove 359 ms verify 83 ms proof 62990 B
+load after: 6.75 6.94 7.21
+load before: 6.75 6.94 7.21
+### today, BLAKE2s tree, round 3 :: CASES=plain RECOVERY_TREE_HASH=blake2s
+keystone Plain: binary slots 1588342
+separated binary witness arithmetic_bits=2879619 arithmetic_padding=3965 word_addition_bits=478242 binary_only_bits=1110100
+sample plain 0 496.091 100.911 69808
+sample plain 1 468.616 106.218 69584
+sample plain 2 494.223 109.094 69616
+sample plain 3 501.999 108.741 69808
+sample plain 4 483.981 106.188 69904
+sample plain 5 466.831 107.434 69584
+plain: packed_words 65536 columns 44/64 prove 484 ms verify 107 ms proof 69616 B
+load after: 6.40 6.86 7.18
+load before: 6.40 6.86 7.18
+### key in the note, BLAKE3 tree, round 3 :: CASES=note
+keystone Note: binary slots 1316503
+separated binary witness arithmetic_bits=2817749 arithmetic_padding=299 word_addition_bits=444034 binary_only_bits=872469
+sample note 0 361.724 87.706 62842
+sample note 1 383.153 87.851 63386
+sample note 2 374.665 90.083 62842
+sample note 3 352.440 88.114 62714
+sample note 4 365.705 87.501 62074
+sample note 5 362.315 88.971 62778
+note: packed_words 32768 columns 43/64 prove 366 ms verify 88 ms proof 62778 B
+load after: 6.27 6.81 7.16
+load before: 6.27 6.81 7.16
+### key in the note, BLAKE2s tree, round 3 :: CASES=note RECOVERY_TREE_HASH=blake2s
+keystone Note: binary slots 1603441
+separated binary witness arithmetic_bits=2814347 arithmetic_padding=3701 word_addition_bits=440632 binary_only_bits=1162809
+sample note 0 483.791 104.710 69180
+sample note 1 521.057 108.469 70012
+sample note 2 530.517 107.309 69564
+sample note 3 479.728 108.327 69404
+sample note 4 495.262 110.295 70108
+sample note 5 494.542 109.838 69980
+note: packed_words 65536 columns 43/64 prove 495 ms verify 108 ms proof 69980 B
+load after: 6.08 6.75 7.13
+load before: 6.08 6.75 7.13
+### key in the note setup spend, BLAKE2s tree :: CASES=note NOTE_MODE=setup RECOVERY_TREE_HASH=blake2s
+separated binary witness arithmetic_bits=257382 arithmetic_padding=4762 word_addition_bits=68330 binary_only_bits=94995
+keystone Note: binary slots 1603441
+separated binary witness arithmetic_bits=2814347 arithmetic_padding=3701 word_addition_bits=440632 binary_only_bits=1162809
+sample note 0 499.728 106.866 69852
+sample note 1 491.703 106.734 69756
+sample note 2 479.203 110.520 70172
+sample note 3 511.215 108.400 69116
+sample note 4 498.629 106.105 69788
+sample note 5 491.401 108.558 70140
+note: packed_words 65536 columns 43/64 prove 492 ms verify 108 ms proof 69788 B
+load after: 6.22 6.74 7.11
+timing done

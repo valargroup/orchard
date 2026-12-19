@@ -59,7 +59,7 @@ D_i = kind
    || bonsaiPk             kind 0x02 only
 ```
 
-`kind` comes first and fixes the length of `D_i`, so the concatenation parses one way. The personalization is a placeholder. With no JoinSplits, the digest is the hash of the empty string.
+`kind` comes first and fixes which fields follow. Every field but `enc_j` has a fixed length, and each `enc_j` must too, or carry its own length prefix (see Open). Then the concatenation parses one way. The personalization is a placeholder. With no JoinSplits, the digest is the hash of the empty string.
 
 ## How it extends today's SigHash
 
@@ -75,7 +75,7 @@ txid_digest = BLAKE2b-256("ZcashTxHash_" || consensusBranchId,
 
 `ironwood_digest_v6` still covers Ironwood actions as it does today. Compared with it, a JoinSplit has no `rk` or `cv`, carries `vNet` in the clear, and adds `kind` and `C` or `bonsaiPk`. Like it, it leaves the anchor to the auth digest.
 
-A transaction has one `SigHash`. Every JoinSplit proof, binding proof and Bonsai signature in it uses the same one.
+A transaction has one `SigHash`. Every JoinSplit proof, binding proof and Bonsai signature in it uses the same one, so N5 below keeps one binding proof or signature from authorizing two JoinSplits.
 
 ## Node checks
 
@@ -97,6 +97,8 @@ For each hardware-wallet JoinSplit the node builds the JoinSplit proof's public 
 - `k = BonsaiKeyDigest(bonsaiPk) = BLAKE2b-256("Zcash_HwBonsaiPk", bonsaiPk)`. The personalization is a placeholder. The transaction doesn't carry `k`, so there's no second copy to compare.
 - `Bonsai.verify(bonsaiPk, M, ctx, bonsaiSig)` holds, where `M` is the 32-byte `SigHash` and `ctx` is the six ASCII bytes `ZcashJ`, a placeholder. Bonsai adds the prefix `00 06 5a 63 61 73 68 4a` itself, so it hashes 40 bytes. Transparent spends use `ZcashT` the same way.
 - `proof` verifies with the inputs above.
+
+**N5, every transaction.** No two JoinSplits in it carry the same `C`, and no two carry the same `bonsaiPk`.
 
 ## What the device recomputes
 
@@ -121,7 +123,8 @@ It makes one binding proof or signature for each of its JoinSplits, all over the
 | Nullifiers, commitments, balance | The phone changes the first output's commitment, proves again with the viewing key and reuses the device's signature. This is the soundness note's A7 attack. |
 | Note encryption fields | The phone swaps an output's ciphertext. The commitment is unchanged, but the payee can't find or open the note. |
 | The rest of the transaction | The phone changes a transparent output, or replays the spend under another consensus branch. |
-| `kind` | I found no attack. Turning a signed spend into a setup spend needs a binding proof, and the reverse needs a Bonsai signature. It's covered so the txid fixes the mode and the argument doesn't rest on that. |
+| `kind` | The fields wouldn't parse one way. A setup spend then a signed spend has the same length as a signed spend then a setup spend. |
+| N5 | The phone adds a second JoinSplit with the device's `C` or `bonsaiPk` and copies the binding proof or signature, which covers the whole transaction. The device checked only its own JoinSplit, so the copy can spend another wallet note, or make an authority note with the phone's key that later spends without the device. |
 | `anchor`, left out | Nothing. The argument only needs the node to accept the anchor as an earlier block's root, and the proof is made against it. Leaving it out lets the phone re-anchor a spend, for example after a reorg, without a new binding proof or signature, as for the other pools. |
 | `bonsaiPk` | Bonsai's message hash already takes the public key, so a signature can't move to another key. Covering it fixes the key in the txid and lets nodes derive `k`. If `k` were a field outside `SigHash`, only the proof would tie it to the input note, through A2 for the authority byte, which nobody has checked. |
 | Zeros for unread inputs | As fields outside `SigHash`, the phone could prove again with other values and change the transaction's bytes without changing what it does. As fields inside it, the device would need a rule for their values. Leaving them out avoids both. |
@@ -135,7 +138,7 @@ The fixture's node builds the public inputs from the table above, computing `Sig
 
 On a setup spend it verifies a real binding proof for the spend's `C` with `SigHash` as its message, under the opening profile the Keystone proves with, and then the proof. Two more break cases are rejected the same way: `message`, a binding proof whose message is another transaction's `SigHash`, and `binding`, a binding proof for another `C`.
 
-Not in the probe: `enc`, and the other children of the txid digest.
+Not in the probe: `enc`, N5, which needs two JoinSplits, and the other children of the txid digest.
 
 ## Open
 

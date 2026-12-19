@@ -74,8 +74,17 @@ adds a `CASES` selector to the bench.
   An authority note derives `rcm` with a placeholder first byte (`0xfd`) in
   place of ZIP 2005's `0x0B`, so an ordinary note can't be opened as one and
   an authority note can't be opened as an ordinary one. The second input and
-  output are always ordinary notes. Not built: the signature check by nodes,
-  and `SigHash` covering the mode bit. Output in `../data/spend-note.txt`.
+  output are always ordinary notes.
+
+  The fixture also models the transaction and a node, as `../sighash.md`
+  defines them. `SigHash` covers the mode, the anchor, the nullifiers, the
+  output commitments, the balance, and `C` or the Bonsai public key. The node
+  computes `SigHash` and the key digest, supplies the boundary, and sets the
+  public inputs a mode doesn't read to zero. On a signed spend it verifies a
+  `zpq-blake2-160` 0.4.0 signature over `SigHash` under its own context, then
+  the proof. The patch adds that crate under the `recovery-circuit` feature.
+  Not built: the setup spend's binding proof over `SigHash`. Output in
+  `../data/spend-note.txt`.
 - `note-tagged.patch` (`CASES=tagged`): the alternative to the authority
   domain. Both outputs of today's JoinSplit, with keys still derived from
   `sk`, must have a tagged `rseed`. It fits 2^22 only with a smaller
@@ -93,6 +102,10 @@ adds a `CASES` selector to the bench.
   tag, `extra` for an output tagged with bytes other than `C`'s `extra`, and
   `authority` for a first input that is in the tree as an authority note.
   On `tagged`: `output0` and `output1`.
+
+  Two more cases on a signed spend prove, and the node rejects them:
+  `message` for a signature over another transaction's `SigHash`, and `key`
+  for an attached key whose digest isn't the one the note carries.
 - `bonsai-shrink.patch` (applied on `keystone-spend.patch` alone): the
   in-proof Bonsai check rebuilt with 139 hashing rows per layer, constant
   folding and shared first rounds. `BONSAI_OPTS=all` takes it from 13.79M

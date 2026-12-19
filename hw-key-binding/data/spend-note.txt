@@ -29,8 +29,9 @@ C, and which 32 bytes the output's tag commits to.
 
 The public key digest and the boundary are public on a setup spend but
 nothing reads them, and C is public on a signed spend but nothing reads it.
-The fixture's signed spend has C = 0, and its setup spend has the first input
-at position 1 against boundary 3.
+A node sets each of these to zero. The fixture's signed spend has C = 0, and
+its setup spend has key digest 0 and boundary 0, with the first input at
+position 1.
 
 tagged is today's JoinSplit with both outputs' seeds tagged, under ZIP 2005's
 domain. It prices the alternative to the authority domain. It was not rebuilt
@@ -201,6 +202,49 @@ require_base_words calls, replaced by CanonicalWords::new (made public in a
 local Halo 2 copy). So the rule is the only thing that rejects each one, and
 without the nk bound a note could be spent twice. The control edits are not
 in the patch.
+
+Node check
+
+The fixture models the transaction and a node, as ../sighash.md defines them.
+The transaction holds one JoinSplit, so SigHash is the transaction digest
+over the JoinSplits digest alone, with branch ID 0 and no note ciphertexts.
+That digest covers the kind (the mode), the anchor, both nullifiers, both
+output commitments, the balance, and C or the Bonsai public key.
+
+The node computes SigHash, takes the key digest from the attached Bonsai
+public key, supplies the boundary, and sets C to zero on a signed spend and
+the key digest and boundary to zero on a setup spend. On a signed spend it
+verifies a zpq-blake2-160 0.4.0 signature over SigHash under the context
+"ZcashJ", then the proof. A setup spend's binding proof over SigHash is not
+in the probe.
+
+The circuit now copies the key digest and the boundary from the public
+inputs, where it used fixture constants, and the prover's binary witness
+reads them from there too. Size is unchanged in both modes: 1316503 slots,
+arithmetic_bits=2817749, binary_only_bits=872469, 43/64 columns.
+
+check_node runs on the first proof of every run. The node accepts the spend
+in both modes. On a signed spend it also checks that SigHash changes when
+the mode, the key, the anchor, the order of the nullifiers, the order of the
+commitments or the balance changes, and that a signature the same key made
+under "ZcashT" verifies under that context and is rejected under this one.
+
+Two NOTE_BREAK cases on a signed spend make a proof that verifies for the
+prover's public inputs, and the node rejects the spend:
+  message    the device's signature is over SigHash of the same transaction
+             with its outputs swapped
+             node: "the attached key didn't sign SigHash"
+  key        the spend attaches another key, which signs SigHash correctly,
+             while the note carries the device's key and the proof is made
+             for that key's digest
+             node: "the proof fails for the public inputs a node builds"
+
+The 12 proof cases above still fail in the prover, and so do ak and nk on a
+setup spend.
+
+Authorization on a signed spend (SigHash, the key digest and the Bonsai
+verify) took 55 and 56 us in two runs, each a median of 101, against about
+76 ms for the proof.
 
 Lead byte
 

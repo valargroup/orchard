@@ -1,14 +1,196 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -40,7 +40,7 @@ version = "0.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
+ dependencies = [
+- "crypto-common",
++ "crypto-common 0.2.2",
+  "inout",
+ ]
+ 
+@@ -254,6 +254,15 @@ dependencies = [
+  "wyz",
+ ]
+ 
++[[package]]
++name = "blake2"
++version = "0.10.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
++dependencies = [
++ "digest",
++]
++
+ [[package]]
+ name = "blake2b_simd"
+ version = "1.0.1"
+@@ -278,6 +287,15 @@ dependencies = [
+  "cpufeatures",
+ ]
+ 
++[[package]]
++name = "block-buffer"
++version = "0.10.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
++dependencies = [
++ "generic-array",
++]
++
+ [[package]]
+ name = "block-buffer"
+ version = "0.12.1"
+@@ -442,8 +460,8 @@ version = "0.5.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+ dependencies = [
+- "block-buffer",
+- "crypto-common",
++ "block-buffer 0.12.1",
++ "crypto-common 0.2.2",
+  "inout",
+ ]
+ 
+@@ -675,6 +693,16 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7a81dae078cea95a014a339291cec439d2f232ebe854a9d672b796c6afafa9b7"
+ 
++[[package]]
++name = "crypto-common"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
++dependencies = [
++ "generic-array",
++ "typenum",
++]
++
+ [[package]]
+ name = "crypto-common"
+ version = "0.2.2"
+@@ -775,6 +803,17 @@ dependencies = [
+  "syn 1.0.109",
+ ]
+ 
++[[package]]
++name = "digest"
++version = "0.10.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
++dependencies = [
++ "block-buffer 0.10.4",
++ "crypto-common 0.1.7",
++ "subtle",
++]
++
+ [[package]]
+ name = "dirs"
+ version = "6.0.0"
+@@ -1059,6 +1098,16 @@ version = "2.0.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+ 
++[[package]]
++name = "generic-array"
++version = "0.14.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
++dependencies = [
++ "typenum",
++ "version_check",
++]
++
+ [[package]]
+ name = "getrandom"
+ version = "0.2.10"
+@@ -1870,6 +1919,7 @@ dependencies = [
+  "zcash_spec",
+  "zeroize",
+  "zip32",
++ "zpq-blake2-160",
+ ]
+ 
+ [[package]]
+@@ -2898,7 +2948,7 @@ version = "0.6.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+ dependencies = [
+- "crypto-common",
++ "crypto-common 0.2.2",
+  "ctutils",
+ ]
+ 
+@@ -3289,6 +3339,16 @@ version = "0.6.8"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
+ 
++[[package]]
++name = "zpq-blake2-160"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "07ca987b8fa532bd7443a30e8fd5043617cf4ccbb2111ecf0e9137f13d100308"
++dependencies = [
++ "blake2",
++ "zeroize",
++]
++
+ [[package]]
+ name = "zune-core"
+ version = "0.4.12"
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -41,6 +41,7 @@ rand_core = { version = "0.10", default-features = false }
+ # Zcash protocol
+ blake2b_simd = { version = "1", default-features = false }
+ blake3 = { version = "1.8", optional = true }
++zpq-blake2-160 = { version = "=0.4.0", default-features = false, features = ["sign"], optional = true }
+ bitvec = { version = "1", default-features = false }
+ incrementalmerkletree = "0.9.1"
+ zcash_note_encryption = "0.5.1"
+@@ -132,7 +133,7 @@ unstable-voting-circuits = []
+ multicore = ["std", "dep:rayon", "halo2_proofs?/multicore"]
+ dev-graph = ["halo2_proofs?/dev-graph", "image", "plotters"]
+ verifier-fingerprint = ["circuit", "halo2_proofs/unstable-verifier-fingerprint"]
+-recovery-circuit = ["circuit", "dep:blake3", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
++recovery-circuit = ["circuit", "dep:blake3", "dep:zpq-blake2-160", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
+ test-dependencies = ["proptest", "rand/std", "rand/std_rng"]
+ zeroize = ["dep:zeroize", "pasta_curves/zeroize", "reddsa/zeroize", "zip32/zeroize"]
+ # Sinsemilla's position-weighted tables, built on first use, covering Orchard Merkle messages.
 --- a/benches/keystone_spend.rs
 +++ b/benches/keystone_spend.rs
-@@ -38,6 +38,7 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
+@@ -8,6 +8,8 @@ use orchard::circuit::{KeystoneExtra, RecoveryBenchmarkFixture};
+ 
+ /// Timed proofs per variant.
+ const RUNS: usize = 5;
++/// Timed authorization checks per variant.
++const AUTHORIZE_RUNS: usize = 101;
+ 
+ /// A retuned opening that Hinoki's compact mask accepts at 2^18 packed
+ /// words: a lower first-fold rate, the larger second fold, and more query
+@@ -38,8 +40,21 @@ fn report(label: &str, fixture: &RecoveryBenchmarkFixture) {
          let start = Instant::now();
          assert!(fixture.decode_and_verify(&encoded));
          verify.push(start.elapsed().as_secs_f64() * 1e3);
-+        if i==0 { fixture.check_c(&proof); }
++        if i==0 { fixture.check_c(&proof); fixture.check_node(&proof); }
          println!("sample {label} {i} {:.3} {:.3} {}", prove[i], verify[i], encoded.len());
      }
++    // What a node checks besides the proof: `SigHash`, the key digest and the
++    // Bonsai signature.
++    let authorize = median(
++        (0..AUTHORIZE_RUNS)
++            .map(|_| {
++                let start = Instant::now();
++                assert!(fixture.authorized());
++                start.elapsed().as_secs_f64() * 1e6
++            })
++            .collect(),
++    );
++    println!("{label}: node checks pass, authorization {authorize:.0} us");
      let bytes=median(sizes[1..].to_vec());
-@@ -58,6 +59,7 @@ fn main(){
+     println!(
+         "{label}: packed_words {} columns {arithmetic}/{total} prove {:.0} ms verify {:.0} ms proof {bytes} B",
+@@ -58,6 +73,7 @@ fn main(){
   "best" => (Full,Some(OpeningProfile{ladder:"beep-mask-pallas-compact:7-8~9-10",..RETUNED})),
   "full" => (Full,Some(RETUNED)),
   "plain" => (Plain,None),
@@ -27,7 +209,7 @@
      },
      payment::Config as PaymentConfig,
      tree::{RecoveryAnchor, RecoveryPath, ROOT_LIMBS},
-@@ -157,6 +157,80 @@ const WORD_BITS: usize = u64::BITS as usize;
+@@ -157,6 +157,78 @@ const WORD_BITS: usize = u64::BITS as usize;
  
  /// Number of inputs and outputs in an IronwoodJoinSplit.
  const NOTES: usize = 2;
@@ -50,8 +232,6 @@
 +/// The input that carries the one-use key authorizing a signed spend. On a
 +/// setup spend it is an ordinary note.
 +const AUTHORITY_INPUT: usize = 0;
-+/// Fixture digest of the one-use key that the authority note carries.
-+const TEST_PKD: [u8; 32] = [0x4b; 32];
 +/// The output that carries the key for the next spend.
 +const AUTHORITY_OUTPUT: usize = 0;
 +/// Placeholder first byte of `pre_rcm` for an authority note, one whose seed
@@ -76,7 +256,7 @@
 +const TEST_BOUNDARY: u32 = 3;
 +/// The public mode bit follows the boundary. It is clear on a setup spend,
 +/// which opens `C` and takes an ordinary first input, and set on a signed
-+/// spend, whose first input is an authority note. `SigHash` would cover it.
++/// spend, whose first input is an authority note. `SigHash` covers it.
 +const MODE_ROW: usize = BOUNDARY_ROW + 1;
 +/// The mode is one bit.
 +const MODE_BITS: u8 = 1;
@@ -108,7 +288,7 @@
  /// The byte length of an Orchard spending key.
  const KEY_BYTES: usize = 32;
  /// Circuit domain size for the BLAKE2b layout with one lane per note.
-@@ -314,12 +388,15 @@ impl RootConfig {
+@@ -314,12 +386,15 @@ impl RootConfig {
      }
  
      /// Bind both computed root limbs to the public anchor for a nonzero input.
@@ -125,7 +305,7 @@
      ) -> Result<(), Error> {
          let root = path
              .map(|path| {
-@@ -347,17 +424,22 @@ impl RootConfig {
+@@ -347,17 +422,22 @@ impl RootConfig {
          layouter.assign_region(
              || "bind nonzero input root to anchor",
              |mut region| {
@@ -159,7 +339,7 @@
                  }
                  Ok(())
              },
-@@ -392,7 +474,7 @@ struct OutputNote {
+@@ -392,7 +472,7 @@ struct OutputNote {
  /// The IronwoodJoinSplit circuit, with its private inputs.
  struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
      /// The spending key that every input is under.
@@ -168,7 +348,7 @@
      inputs: [InputNote; NOTES],
      outputs: [OutputNote; NOTES],
  }
-@@ -400,7 +482,7 @@ struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
+@@ -400,7 +480,7 @@ struct IronwoodJoinSplit<const BINARY_BLAKE2B: bool = false> {
  impl IronwoodJoinSplit {
      fn with_blake2b<const BINARY_BLAKE2B: bool>(self) -> IronwoodJoinSplit<BINARY_BLAKE2B> {
          IronwoodJoinSplit {
@@ -177,7 +357,7 @@
              inputs: self.inputs,
              outputs: self.outputs,
          }
-@@ -408,11 +490,12 @@ impl IronwoodJoinSplit {
+@@ -408,11 +488,12 @@ impl IronwoodJoinSplit {
  }
  
  /// Derive `nk` and the incoming viewing key of each scope from the spending key that
@@ -192,7 +372,7 @@
  ) -> Result<(Cell, [Cell; 2]), Error> {
      let Config {
          input_hashes: [hash, randomness_hash],
-@@ -421,32 +504,86 @@ fn derive_keys(
+@@ -421,32 +502,86 @@ fn derive_keys(
          ..
      } = config;
  
@@ -248,7 +428,10 @@
 +                })
 +                .collect::<Result<Vec<_>, _>>()
 +        },
-+    )?;
+     )?;
+-    let ak = spend_validating_key_x(curve, reduction, &mut layouter, &keys.ask)?;
+-    let ak = reduction.base_words(layouter.namespace(|| "canonical ak"), &ak)?;
+-    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &keys.nk)?;
 +    for (word, public) in digest.iter().zip(&public) {
 +        let opened =
 +            config
@@ -270,10 +453,7 @@
 +            }
 +            Ok(())
 +        },
-     )?;
--    let ak = spend_validating_key_x(curve, reduction, &mut layouter, &keys.ask)?;
--    let ak = reduction.base_words(layouter.namespace(|| "canonical ak"), &ak)?;
--    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &keys.nk)?;
++    )?;
 +    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &nk_limbs)?;
      let internal_rivk = internal_rivk_limbs(
          randomness_hash,
@@ -294,7 +474,7 @@
      let message = [&ak_bits[..L_ORCHARD_BASE], &nk_bits[..L_ORCHARD_BASE]].concat();
      let (q, r) = commit_bases(OrchardCommitDomains::CommitIvk);
      let ivk_hash = curve.sinsemilla_hash(layouter.namespace(|| "shared IVK hash"), q, &message)?;
-@@ -460,7 +597,7 @@ fn derive_keys(
+@@ -460,7 +595,7 @@ fn derive_keys(
          reduction.require_nonzero(layouter.namespace(|| "nonzero ivk"), &ivk)?;
          Ok::<_, Error>(ivk)
      };
@@ -303,7 +483,7 @@
      let internal = derive_ivk("internal ivk", &internal_rivk)?;
      Ok((nk, [external, internal]))
  }
-@@ -475,6 +612,7 @@ impl InputNote {
+@@ -475,6 +610,7 @@ impl InputNote {
          nk: &Cell,
          ivks: &[Cell; 2],
          hash: &Blake2bConfig,
@@ -311,7 +491,7 @@
      ) -> Result<(Cell, Cell), Error> {
          let Config {
              reduction,
-@@ -483,14 +621,96 @@ impl InputNote {
+@@ -483,14 +619,88 @@ impl InputNote {
              ..
          } = config;
  
@@ -362,31 +542,27 @@
 +            // Key-in-note probe: on a signed spend this note's seed is the
 +            // tag of `kd` and a public key digest, and its tree position
 +            // isn't below the public boundary.
-+            let pkd = Value::known(halo2_gadgets::utilities::reduction::le_words(TEST_PKD))
-+                .transpose_array();
-+            let (public, boundary) = layouter.assign_region(
++            layouter.assign_region(
 +                || TAG_REGION,
 +                |mut region| {
-+                    let public = pkd
-+                        .iter()
-+                        .enumerate()
-+                        .map(|(i, word)| {
-+                            region.assign_advice(
-+                                || "key digest word",
-+                                config.membership,
-+                                i,
-+                                || word.map(Fp::from),
-+                            )
-+                        })
-+                        .collect::<Result<Vec<_>, _>>()?;
++                    for i in 0..FIELD_WORDS {
++                        region.assign_advice_from_instance(
++                            || "key digest word",
++                            config.primary,
++                            PKD_ROW + i,
++                            config.membership,
++                            i,
++                        )?;
++                    }
 +                    for (i, word) in rseed.iter().enumerate() {
 +                        word.copy_advice(|| "seed word", &mut region, config.membership, FIELD_WORDS + i)?;
 +                    }
-+                    let boundary = region.assign_advice(
++                    region.assign_advice_from_instance(
 +                        || "boundary",
++                        config.primary,
++                        BOUNDARY_ROW,
 +                        config.membership,
 +                        2 * FIELD_WORDS,
-+                        || Value::known(Fp::from(u64::from(TEST_BOUNDARY))),
 +                    )?;
 +                    // The binary circuit binds this cell to the borrow of
 +                    // position minus boundary on a signed spend, which must
@@ -398,18 +574,14 @@
 +                        Fp::from(0),
 +                    )?;
 +                    signed.copy_advice(|| "mode", &mut region, config.membership, 2 * FIELD_WORDS + 2)?;
-+                    Ok((public, boundary))
++                    Ok(())
 +                },
 +            )?;
-+            for (i, word) in public.iter().enumerate() {
-+                layouter.constrain_instance(word.cell(), config.primary, PKD_ROW + i)?;
-+            }
-+            layouter.constrain_instance(boundary.cell(), config.primary, BOUNDARY_ROW)?;
 +        }
          let rho_words = reduction.require_base_words(
              layouter.namespace(|| "canonical rho"),
              &words[RHO_WORD..PSI_WORD],
-@@ -573,6 +793,7 @@ impl InputNote {
+@@ -573,6 +783,7 @@ impl InputNote {
              layouter.namespace(|| "recovery root"),
              self.path.as_ref(),
              &value,
@@ -417,7 +589,7 @@
          )?;
          Ok((nullifier, value))
      }
-@@ -587,6 +808,7 @@ impl OutputNote {
+@@ -587,6 +798,7 @@ impl OutputNote {
          mut layouter: impl Layouter<Fp>,
          nullifier: &Cell,
          hash: &Blake2bConfig,
@@ -425,7 +597,7 @@
      ) -> Result<(Cell, Cell), Error> {
          let Config {
              reduction, curve, ..
-@@ -601,13 +823,28 @@ impl OutputNote {
+@@ -601,13 +813,28 @@ impl OutputNote {
                  qr_preimage_from_parts(rseed, g_d, pk_d, value, rho)
              })
              .transpose_array();
@@ -455,7 +627,7 @@
          // Bind the canonical rho absorbed by both PRFs to the corresponding input nullifier.
          let rho_words = reduction.require_base_words(
              layouter.namespace(|| "canonical output rho"),
-@@ -652,7 +889,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -652,7 +879,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
  
      fn without_witnesses(&self) -> Self {
          Self {
@@ -464,7 +636,7 @@
              inputs: core::array::from_fn(|_| InputNote {
                  note: Value::unknown(),
                  g_d: Value::unknown(),
-@@ -681,8 +918,21 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -681,8 +908,21 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
          config.input_hashes[0].load_table(&mut layouter)?;
          config.curve.load(&mut layouter)?;
          let instance = config.primary;
@@ -488,7 +660,7 @@
  
          let mut inputs = Vec::with_capacity(NOTES);
          let mut outputs = Vec::with_capacity(NOTES);
-@@ -693,6 +943,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -693,6 +933,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
                  &nk,
                  &ivks,
                  &config.input_hashes[index],
@@ -496,7 +668,7 @@
              )?;
              layouter.constrain_instance(nullifier.cell(), instance, NULLIFIER_ROW + index)?;
              inputs.push(value);
-@@ -702,6 +953,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -702,6 +943,7 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
                  layouter.namespace(|| format!("output {index}")),
                  &nullifier,
                  &config.output_hashes[index],
@@ -504,10 +676,11 @@
              )?;
              layouter.constrain_instance(commitment.cell(), instance, COMMITMENT_ROW + index)?;
              outputs.push(value);
-@@ -717,6 +969,13 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+@@ -716,6 +958,14 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
+ 
  /// Public inputs to the IronwoodJoinSplit circuit.
  struct Instance {
-     /// The anchor of the rehashed commitment tree.
++    /// The commitment `C` that a setup spend opens.
 +    device_c: [u64;8],
 +    /// Digest of the one-use key that signs the transaction outside the proof.
 +    pkd: [u64; FIELD_WORDS],
@@ -515,10 +688,10 @@
 +    boundary: u32,
 +    /// Whether this is a signed spend. A setup spend opens `device_c`.
 +    signed: bool,
+     /// The anchor of the rehashed commitment tree.
      anchor: RecoveryAnchor,
      /// The nullifier of each input.
-     nullifiers: [Nullifier; NOTES],
-@@ -745,6 +1004,10 @@ impl Instance {
+@@ -745,6 +995,10 @@ impl Instance {
              .collect();
  
          let mut instance = vec![Vec::new(); INSTANCE_COLUMNS];
@@ -705,7 +878,15 @@
      }
 --- a/src/circuit/recovery/proof.rs
 +++ b/src/circuit/recovery/proof.rs
-@@ -33,6 +33,10 @@ const BALANCE_BITS: u8 = i64::BITS as u8;
+@@ -2,6 +2,7 @@
+ 
+ use alloc::{string::String, vec, vec::Vec};
+ 
++use ff::PrimeField;
+ use halo2_proofs::plonk::hinoki::{
+     BinaryCircuitBuilder, HinokiKey, HinokiProof, InstanceShape, InstanceValue, OpeningProfile,
+ };
+@@ -33,6 +34,10 @@ const BALANCE_BITS: u8 = i64::BITS as u8;
  /// BLAKE2b PRFexpand. Reserve room for the compact Recovery proof masks
  /// in the 2^22-bit commitment domain.
  const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
@@ -716,7 +897,7 @@
  
  /// BEEP parameters for every Recovery proof: compact masking for zero knowledge,
  /// with Johnson slacks that sample 37 and 28 codeword rows.
-@@ -116,8 +120,10 @@ impl RecoveryKey {
+@@ -116,8 +121,10 @@ impl RecoveryKey {
              layout.leaves,
              layout.roots,
              &layout.hashes,
@@ -729,40 +910,69 @@
          )?;
          std::eprintln!("keystone {extra:?}: binary slots {}", binary.bit_count());
          let key = HinokiKey::from_circuit_with_separated_binary(
-@@ -152,7 +158,8 @@ impl RecoveryKey {
+@@ -152,7 +159,8 @@ impl RecoveryKey {
          if !self.check_instance(instances) {
              return Err("invalid Recovery public inputs".into());
          }
 -        let inputs = witness_inputs(&self.recipe, circuit, paths)?;
-+        let signed = instances[PRIMARY_COLUMN][super::MODE_ROW] == Fp::from(1);
-+        let inputs = witness_inputs(&self.recipe, circuit, paths, signed)?;
++        let public = NotePublic::read(instances[PRIMARY_COLUMN]);
++        let inputs = witness_inputs(&self.recipe, circuit, paths, &public)?;
          self.key
              .prove_circuit_with_binary(circuit, instances, &inputs)
      }
-@@ -208,18 +215,20 @@ impl RecoveryKey {
+@@ -208,18 +216,49 @@ impl RecoveryKey {
      }
  }
  
-+/// The binary witness of a spend. `signed` is its public mode bit.
++/// The public inputs that only the key-in-note gates read, as a node
++/// supplies them: the key digest, the boundary and the mode.
++pub(super) struct NotePublic {
++    pkd: [u8; super::FIELD_BYTES],
++    boundary: u32,
++    signed: bool,
++}
++
++impl NotePublic {
++    /// Read them from a spend's primary column, where they follow `C`.
++    fn read(primary: &[Fp]) -> Self {
++        // Each row is an unsigned integer of at most 64 bits, so the low
++        // bytes of its encoding hold it.
++        let low = |row: usize, bytes: usize| primary[row].to_repr()[..bytes].to_vec();
++        let pkd: Vec<u8> = (0..super::FIELD_WORDS)
++            .flat_map(|word| low(super::PKD_ROW + word, super::WORD_BYTES))
++            .collect();
++        Self {
++            pkd: pkd.try_into().expect("key digest words"),
++            boundary: u32::from_le_bytes(
++                low(super::BOUNDARY_ROW, size_of::<u32>())
++                    .try_into()
++                    .expect("boundary bytes"),
++            ),
++            signed: primary[super::MODE_ROW] == Fp::from(1),
++        }
++    }
++}
++
++/// The binary witness of a spend with the public inputs `public`.
  fn witness_inputs<const BINARY_BLAKE2B: bool>(
      recipe: &binary::Recipe,
      circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
      paths: &[RecoveryPath; NOTES],
-+    signed: bool,
++    public: &NotePublic,
  ) -> Result<Vec<bool>, String> {
      let preimages = if BINARY_BLAKE2B {
 -        preimages::capture(circuit)?
-+        preimages::capture(circuit, signed)?
++        preimages::capture(circuit, public.signed)?
      } else {
          Vec::new()
      };
      recipe
 -        .witness_inputs(paths, &preimages)
-+        .witness_inputs(paths, &preimages, signed)
++        .witness_inputs(paths, &preimages, public)
          .map_err(String::from)
  }
  
-@@ -248,6 +257,9 @@ fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
+@@ -248,6 +287,9 @@ fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
  fn instance_shape() -> InstanceShape {
      let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
      columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
@@ -822,12 +1032,12 @@
  
  impl Recipe {
      /// Encode inputs without rebuilding, pruning, or otherwise changing gates.
-+    /// `signed` is the spend's mode bit, which only the key-in-note gates read.
++    /// Only the key-in-note gates read `public`.
      pub(super) fn witness_inputs(
          &self,
          paths: &[RecoveryPath; NOTES],
          hash_preimages: &[Vec<u8>],
-+        signed: bool,
++        public: &super::NotePublic,
      ) -> Result<Vec<bool>, &'static str> {
          if hash_preimages.len() != self.hash_bytes.len()
              || hash_preimages
@@ -840,14 +1050,14 @@
 +            // absorbs after its blinding and domain byte, then the mode, the
 +            // public key digest, the first input's seed, the boundary, and
 +            // the bytes a signed spend's authority output commits to.
-+            use super::super::{KEY_BYTES, TEST_BOUNDARY, TEST_PKD, TEST_X};
++            use super::super::{KEY_BYTES, TEST_X};
 +            use super::preimages::FIRST_INPUT_PSI;
 +            let keys = &hash_preimages[0][KEY_BYTES + 1..][..4 * FIELD_BYTES];
 +            inputs.extend(message_bits(keys));
-+            inputs.push(signed);
-+            inputs.extend(message_bits(&TEST_PKD));
++            inputs.push(public.signed);
++            inputs.extend(message_bits(&public.pkd));
 +            inputs.extend(message_bits(&hash_preimages[FIRST_INPUT_PSI][..KEY_BYTES]));
-+            inputs.extend(message_bits(&TEST_BOUNDARY.to_le_bytes()));
++            inputs.extend(message_bits(&public.boundary.to_le_bytes()));
 +            inputs.extend(message_bits(&TEST_X));
 +        }
          // Unbound probe gates accept any bits; use a fixed pattern.
@@ -1214,7 +1424,7 @@
      debug_assert_eq!(
 --- a/src/circuit/recovery/testing.rs
 +++ b/src/circuit/recovery/testing.rs
-@@ -5,12 +5,17 @@
+@@ -5,43 +5,259 @@ use core::fmt;
  
  use crate::{
      builder::testing::arb_spendable_note,
@@ -1231,9 +1441,10 @@
 +use halo2_gadgets::blake2b::binary::message_bits;
 +use pasta_curves::{arithmetic::CurveExt, pallas};
  use halo2_proofs::{circuit::Value, plonk::hinoki::HinokiProof};
++use zpq_blake2_160::{KeyMode, SigningKey, PUBLIC_KEY_BYTES};
  use proptest::{
      strategy::{Strategy, ValueTree},
-@@ -18,12 +23,50 @@
+     test_runner::TestRunner,
  };
  
  use super::{
@@ -1242,7 +1453,7 @@
 -    tree::{LegacyLeaf, RecoveryPath, RecoveryTree, DEPTH},
 -    Fp, InputNote, Instance, IronwoodJoinSplit, OutputNote, FIELD_BYTES, INSTANCE_COLUMNS, NOTES,
 -    SIGHASH_BYTES,
-+    tree::{LegacyLeaf, RecoveryPath, RecoveryTree},
++    tree::{LegacyLeaf, RecoveryAnchor, RecoveryPath, RecoveryTree},
 +    Fp, InputNote, Instance, IronwoodJoinSplit, OutputNote, AUTHORITY_INPUT, AUTHORITY_OUTPUT,
 +    AUTHORITY_RCM_DOMAIN, FIELD_BYTES, INSTANCE_COLUMNS, NOTES, SIGHASH_BYTES, TEST_BOUNDARY,
  };
@@ -1287,22 +1498,176 @@
  /// Nonzero input values under the external and internal address scopes.
  pub(super) const FIXTURE_INPUTS: [u64; NOTES] = [9, 5];
  /// Output values whose sum leaves a signed net balance of one.
-@@ -32,16 +75,24 @@
+ pub(super) const FIXTURE_OUTPUTS: [u64; NOTES] = [7, 6];
+ /// The difference between the sums of the input and output values.
  pub(super) const FIXTURE_BALANCE: i64 = 1;
- /// A fixed digest: the proof binds it through the transcript.
- const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
+-/// A fixed digest: the proof binds it through the transcript.
+-const FIXTURE_SIGHASH: [u8; SIGHASH_BYTES] = [0x5a; SIGHASH_BYTES];
 +/// Tree position of a setup spend's first input, which is below the boundary.
 +const SETUP_POSITION: u32 = 1;
-+/// A public `C` that the keys don't open.
++/// The zero `C`. A node supplies it on a signed spend, and the keys don't
++/// open it.
 +const NO_C: [u64; super::C_WORDS] = [0; super::C_WORDS];
++
++/// Placeholder personalization of the digest that covers the effecting data
++/// of every JoinSplit in a transaction.
++const JOINSPLITS_PERSONALIZATION: &[u8; 16] = b"ZTxIdIrnJSplHash";
++/// ZIP 244's personalization prefix of the transaction digest. The consensus
++/// branch ID follows it.
++const TXID_PERSONALIZATION_PREFIX: &[u8; 12] = b"ZcashTxHash_";
++/// The fixture's consensus branch ID. None is assigned.
++const FIXTURE_BRANCH_ID: u32 = 0;
++/// Placeholder personalization of the digest of a Bonsai public key.
++const BONSAI_KEY_PERSONALIZATION: &[u8; 16] = b"Zcash_HwBonsaiPk";
++/// Placeholder Bonsai signing context of a signed spend.
++const SIGNED_SPEND_CONTEXT: &[u8] = b"ZcashJ";
++/// The Bonsai signing context of a post-quantum transparent spend.
++const TRANSPARENT_CONTEXT: &[u8] = b"ZcashT";
++/// Placeholder `kind` byte of a setup spend.
++const KIND_SETUP: u8 = 0x01;
++/// Placeholder `kind` byte of a signed spend.
++const KIND_SIGNED: u8 = 0x02;
++/// The byte length of the secret a Bonsai key is derived from.
++const BONSAI_SECRET_BYTES: usize = 40;
++/// The secret of the fixture's one-use Bonsai key. A public test value.
++const FIXTURE_BONSAI_SECRET: [u8; BONSAI_SECRET_BYTES] = [1; BONSAI_SECRET_BYTES];
++/// The secret of a Bonsai key that no note of the fixture carries.
++const OTHER_BONSAI_SECRET: [u8; BONSAI_SECRET_BYTES] = [2; BONSAI_SECRET_BYTES];
++/// The public seed of the fixture's Bonsai keys.
++const FIXTURE_BONSAI_SEED: [u8; PUBLIC_KEY_BYTES / 2] = [3; PUBLIC_KEY_BYTES / 2];
++
++/// The regular Bonsai key derived from `secret` and the fixture's seed.
++fn bonsai_key(mut secret: [u8; BONSAI_SECRET_BYTES]) -> SigningKey {
++    SigningKey::from_seed(KeyMode::Regular, &mut secret, FIXTURE_BONSAI_SEED)
++}
++
++/// `k`, the digest of a Bonsai public key that an authority note's tag
++/// commits to.
++fn bonsai_key_digest(key: &[u8; PUBLIC_KEY_BYTES]) -> [u8; FIELD_BYTES] {
++    blake2b_simd::Params::new()
++        .hash_length(FIELD_BYTES)
++        .personal(BONSAI_KEY_PERSONALIZATION)
++        .hash(key)
++        .as_bytes()
++        .try_into()
++        .unwrap()
++}
++
++/// What authorizes a hardware-wallet JoinSplit.
++#[derive(Clone)]
++enum Mode {
++    /// A setup spend, with the commitment `C` that the device's binding proof
++    /// is for.
++    Setup([u64; super::C_WORDS]),
++    /// A signed spend, with the Bonsai public key whose digest the first
++    /// input's tag commits to.
++    Signed([u8; PUBLIC_KEY_BYTES]),
++}
++
++/// A hardware-wallet JoinSplit as a transaction would carry it, without its
++/// proof. The fixture has no note ciphertexts. `SigHash` covers every field
++/// but the signature.
++#[derive(Clone)]
++struct HwJoinSplit {
++    mode: Mode,
++    anchor: RecoveryAnchor,
++    nullifiers: [Nullifier; NOTES],
++    commitments: [ExtractedNoteCommitment; NOTES],
++    value_balance: ValueSum,
++    /// A signed spend's Bonsai signature over `SigHash`. A setup spend has
++    /// none.
++    signature: Vec<u8>,
++}
  
- /// The join-split of the pinned proof, with an input under each address scope.
- pub(super) fn join_split_fixture() -> (IronwoodJoinSplit, Instance) {
--    fixture_with_values(
--        FIXTURE_INPUTS,
--        FIXTURE_OUTPUTS,
--        ValueSum::from_raw(FIXTURE_BALANCE),
--    )
+-/// The join-split of the pinned proof, with an input under each address scope.
++impl HwJoinSplit {
++    /// `SigHash` of a transaction that holds this JoinSplit and nothing else:
++    /// the transaction digest over the JoinSplits digest alone.
++    fn sighash(&self) -> [u8; SIGHASH_BYTES] {
++        let mut effecting = blake2b_simd::Params::new()
++            .hash_length(SIGHASH_BYTES)
++            .personal(JOINSPLITS_PERSONALIZATION)
++            .to_state();
++        effecting.update(&[match self.mode {
++            Mode::Setup(_) => KIND_SETUP,
++            Mode::Signed(_) => KIND_SIGNED,
++        }]);
++        effecting.update(&self.anchor.root);
++        for nullifier in self.nullifiers {
++            effecting.update(&nullifier.to_bytes());
++        }
++        for commitment in self.commitments {
++            effecting.update(&commitment.to_bytes());
++        }
++        let balance = i64::try_from(self.value_balance).expect("the balance fits");
++        effecting.update(&balance.to_le_bytes());
++        match &self.mode {
++            Mode::Setup(c) => {
++                for word in c {
++                    effecting.update(&word.to_le_bytes());
++                }
++            }
++            Mode::Signed(key) => {
++                effecting.update(key);
++            }
++        }
++        let mut personalization = [0; 16];
++        let (prefix, branch) = personalization.split_at_mut(TXID_PERSONALIZATION_PREFIX.len());
++        prefix.copy_from_slice(TXID_PERSONALIZATION_PREFIX);
++        branch.copy_from_slice(&FIXTURE_BRANCH_ID.to_le_bytes());
++        blake2b_simd::Params::new()
++            .hash_length(SIGHASH_BYTES)
++            .personal(&personalization)
++            .hash(effecting.finalize().as_bytes())
++            .as_bytes()
++            .try_into()
++            .unwrap()
++    }
++
++    /// The public inputs a node builds for the proof. It computes `SigHash`
++    /// and the key digest, supplies the boundary, and sets each input that
++    /// the mode doesn't read to zero.
++    fn instance(&self) -> Instance {
++        let (device_c, pkd, boundary, signed) = match &self.mode {
++            Mode::Setup(c) => (*c, [0; super::FIELD_WORDS], 0, false),
++            Mode::Signed(key) => (
++                NO_C,
++                halo2_gadgets::utilities::reduction::le_words(bonsai_key_digest(key)),
++                TEST_BOUNDARY,
++                true,
++            ),
++        };
++        Instance {
++            device_c,
++            pkd,
++            boundary,
++            signed,
++            anchor: self.anchor,
++            nullifiers: self.nullifiers,
++            commitments: self.commitments,
++            sighash: self.sighash(),
++            value_balance: self.value_balance,
++        }
++    }
++
++    /// Whether a node finds the spend authorized. On a signed spend the
++    /// attached key must have signed `SigHash` under the signed-spend
++    /// context. A setup spend's binding proof isn't in the probe.
++    fn authorized(&self) -> bool {
++        match &self.mode {
++            Mode::Setup(_) => true,
++            Mode::Signed(key) => zpq_blake2_160::verify(
++                key,
++                &self.sighash(),
++                SIGNED_SPEND_CONTEXT,
++                &self.signature,
++            ),
++        }
++    }
++}
++
++/// The spend of the pinned proof, with an input under each address scope.
++fn spend_fixture() -> (IronwoodJoinSplit, HwJoinSplit) {
 +    // Key-in-note probe: `NOTE_BREAK=zero` moves the first input's value to
 +    // the second, so the balance is unchanged.
 +    let inputs = if std::env::var("NOTE_BREAK").as_deref() == Ok("zero") {
@@ -1310,14 +1675,47 @@
 +    } else {
 +        FIXTURE_INPUTS
 +    };
-+    fixture_with_values(inputs, FIXTURE_OUTPUTS, ValueSum::from_raw(FIXTURE_BALANCE))
++    let rho_from = core::array::from_fn(|index| index);
++    let balance = ValueSum::from_raw(FIXTURE_BALANCE);
++    spend_with_output_rho(inputs, FIXTURE_OUTPUTS, balance, rho_from)
++}
++
++/// The join-split of [`spend_fixture`] and the public inputs a node builds
++/// for it.
+ pub(super) fn join_split_fixture() -> (IronwoodJoinSplit, Instance) {
+-    fixture_with_values(
+-        FIXTURE_INPUTS,
+-        FIXTURE_OUTPUTS,
+-        ValueSum::from_raw(FIXTURE_BALANCE),
+-    )
++    let (circuit, spend) = spend_fixture();
++    (circuit, spend.instance())
  }
  
 +
  /// A join-split with the given note values and signed public balance under one
  /// spending key.
  pub(super) fn fixture_with_values(
-@@ -73,51 +124,148 @@
+@@ -63,6 +279,18 @@ pub(super) fn fixture_with_output_rho(
+     value_balance: ValueSum,
+     rho_from: [usize; NOTES],
+ ) -> (IronwoodJoinSplit, Instance) {
++    let (circuit, spend) = spend_with_output_rho(inputs, outputs, value_balance, rho_from);
++    (circuit, spend.instance())
++}
++
++/// The join-split of [`fixture_with_output_rho`] and the hardware-wallet
++/// spend that carries it. A signed spend is signed with the fixture's key.
++fn spend_with_output_rho(
++    inputs: [u64; NOTES],
++    outputs: [u64; NOTES],
++    value_balance: ValueSum,
++    rho_from: [usize; NOTES],
++) -> (IronwoodJoinSplit, HwJoinSplit) {
+     let mut runner = TestRunner::deterministic();
+     let base = |runner: &mut TestRunner, amount| {
+         arb_spendable_note(NoteValue::from_raw(amount), NoteVersion::V3)
+@@ -73,51 +301,156 @@ pub(super) fn fixture_with_output_rho(
      let (sk, first, _, _) = base(&mut runner, inputs[0]);
      let (_, second, _, _) = base(&mut runner, inputs[1]);
      let fvk = FullViewingKey::from(&sk);
@@ -1340,6 +1738,11 @@
 +    // inputs keep their external addresses, and `nk` also gives each input
 +    // the nullifier of the larger number reduced mod `q_P`. That is a second
 +    // nullifier for the same note.
++    //
++    // Two more break a node's check of a signed spend, not the proof. With
++    // `message` the device's signature is for the same transaction with its
++    // outputs swapped. With `key` the spend attaches another key, which signs
++    // it correctly, while the note still carries the device's.
 +    let signed = match std::env::var("NOTE_MODE").as_deref() {
 +        Ok("setup") => false,
 +        Ok("signed") | Err(_) => true,
@@ -1359,6 +1762,9 @@
 +            Fp::zero()
 +        };
 +    let kd = super::key_digest(&keys);
++    // The one-use key that a signed spend's first input carries.
++    let bonsai = bonsai_key(FIXTURE_BONSAI_SECRET);
++    let pkd = bonsai_key_digest(&bonsai.public_key());
 +    // Whether the first input's seed is a tag.
 +    let tagged_input = if signed {
 +        broken != "ordinary"
@@ -1379,7 +1785,7 @@
      let notes: [Note; NOTES] = core::array::from_fn(|index| {
          let note = [&first, &second][index];
 +        let seed = if tagged_input && index == AUTHORITY_INPUT {
-+            RandomSeed::from_bytes(tag("input", &super::TEST_PKD), &note.rho()).unwrap()
++            RandomSeed::from_bytes(tag("input", &pkd), &note.rho()).unwrap()
 +        } else {
 +            *note.rseed()
 +        };
@@ -1461,7 +1867,7 @@
 -            scope: Value::known(scopes[index]),
 -        }
 +        nullifier_with(nk, &notes[index], cm)
-     });
++    });
 +
 +    let input_notes = core::array::from_fn(|index| InputNote {
 +        note: Value::known(notes[index]),
@@ -1475,7 +1881,7 @@
 +            .unwrap(),
 +        ),
 +        scope: Value::known(scopes[index]),
-+    });
+     });
      let notes_out: [Note; NOTES] = core::array::from_fn(|index| {
          let (_, note, _, _) = base(&mut runner, outputs[index]);
          let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
@@ -1494,21 +1900,27 @@
          Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
      });
      let output_notes = notes_out.each_ref().map(|note| {
-@@ -132,14 +280,28 @@
+@@ -131,19 +464,58 @@ pub(super) fn fixture_with_output_rho(
+             rseed: Value::known(*note.rseed()),
          }
      });
-     let instance = Instance {
-+        device_c: if signed || broken == "c" {
-+            NO_C
+-    let instance = Instance {
++    let mut spend = HwJoinSplit {
++        mode: if signed {
++            Mode::Signed(bonsai.public_key())
++        } else if broken == "c" {
++            Mode::Setup(NO_C)
 +        } else {
-+            super::binding::commitment_words(&sk, &super::TEST_EXTRA, &super::TEST_R)
++            Mode::Setup(super::binding::commitment_words(
++                &sk,
++                &super::TEST_EXTRA,
++                &super::TEST_R,
++            ))
 +        },
-+        pkd: halo2_gadgets::utilities::reduction::le_words(super::TEST_PKD),
-+        boundary: TEST_BOUNDARY,
-+        signed,
          anchor: tree.anchor(),
          nullifiers,
 -        commitments: notes_out.each_ref().map(|note| note.commitment().into()),
+-        sighash: FIXTURE_SIGHASH,
 +        commitments: core::array::from_fn(|index| {
 +            if index == AUTHORITY_OUTPUT {
 +                authority_cmx(&notes_out[index])
@@ -1516,19 +1928,141 @@
 +                notes_out[index].commitment().into()
 +            }
 +        }),
-         sighash: FIXTURE_SIGHASH,
          value_balance,
++        signature: Vec::new(),
      };
++    if signed {
++        let mut signer = bonsai;
++        if broken == "key" {
++            signer = bonsai_key(OTHER_BONSAI_SECRET);
++            spend.mode = Mode::Signed(signer.public_key());
++        }
++        let mut message = spend.clone();
++        if broken == "message" {
++            message.commitments.reverse();
++        }
++        let signature = signer.sign(&message.sighash(), SIGNED_SPEND_CONTEXT);
++        spend.signature = signature.expect("the context is short").to_vec();
++    }
      let circuit = IronwoodJoinSplit {
 -        sk: Value::known(sk),
 +        fvk: Value::known(keys),
          inputs: input_notes,
          outputs: output_notes,
      };
-@@ -214,6 +376,27 @@
+-    (circuit, instance)
++    (circuit, spend)
++}
++
++/// The public input columns a node builds for `spend`.
++fn node_instances(spend: &HwJoinSplit) -> [Vec<Fp>; INSTANCE_COLUMNS] {
++    spend
++        .instance()
++        .to_halo2_instance()
++        .try_into()
++        .expect("recovery instance columns")
+ }
+ 
+ /// The two-input, two-output recovery witness and its compiled key: the same
+@@ -153,6 +525,8 @@ pub struct RecoveryBenchmarkFixture {
+     key: RecoveryKey,
+     instances: [Vec<Fp>; INSTANCE_COLUMNS],
+     paths: [RecoveryPath; NOTES],
++    /// The spend as a transaction carries it, which a node checks.
++    spend: HwJoinSplit,
+ }
+ 
+ impl fmt::Debug for RecoveryBenchmarkFixture {
+@@ -199,21 +573,108 @@ impl RecoveryBenchmarkFixture {
+     fn build_with_key(
+         compile: impl FnOnce(&IronwoodJoinSplit<true>) -> Result<RecoveryKey, String>,
+     ) -> Self {
+-        let (circuit, instance) = join_split_fixture();
++        let (circuit, spend) = spend_fixture();
+         let circuit = circuit.with_blake2b::<true>();
+         let key = compile(&circuit).expect("compile Recovery for Hinoki");
+         let paths = paths(&circuit).expect("membership witness");
++        let mut instances = node_instances(&spend);
++        let rekeyed = std::env::var("NOTE_BREAK").as_deref() == Ok("key");
++        if rekeyed && matches!(spend.mode, Mode::Signed(_)) {
++            // No proof exists for the attached key's digest, so the prover
++            // uses the digest that the note carries.
++            let carried = bonsai_key(FIXTURE_BONSAI_SECRET).public_key();
++            let words = halo2_gadgets::utilities::reduction::le_words(bonsai_key_digest(&carried));
++            for (row, word) in words.into_iter().enumerate() {
++                instances[super::PRIMARY_COLUMN][super::PKD_ROW + row] = Fp::from(word);
++            }
++        }
+         Self {
+             circuit,
+             key,
+-            instances: instance
+-                .to_halo2_instance()
+-                .try_into()
+-                .expect("recovery instance columns"),
++            instances,
+             paths,
++            spend,
          }
      }
  
++    /// Whether a node finds the spend authorized, apart from its proof.
++    pub fn authorized(&self) -> bool {
++        self.spend.authorized()
++    }
++
++    /// A node's check of `spend` with `proof`: the spend is authorized, and
++    /// the proof verifies for the public inputs the node builds.
++    fn node_check(&self, spend: &HwJoinSplit, proof: &HinokiProof) -> Result<(), &'static str> {
++        if !spend.authorized() {
++            return Err("the attached key didn't sign SigHash");
++        }
++        if !self.key.verify_instances(&node_instances(spend), proof) {
++            return Err("the proof fails for the public inputs a node builds");
++        }
++        Ok(())
++    }
++
++    /// Key-in-note probe: a node accepts the spend with `proof`. On a signed
++    /// spend, each field that `SigHash` covers changes it, and a node rejects
++    /// a signature that the same key made under the transparent context.
++    pub fn check_node(&self, proof: &HinokiProof) {
++        self.node_check(&self.spend, proof).expect("node");
++        let Mode::Signed(key) = &self.spend.mode else {
++            return;
++        };
++        let sighash = self.spend.sighash();
++
++        let mut setup = self.spend.clone();
++        setup.mode = Mode::Setup(NO_C);
++        let mut rekeyed = self.spend.clone();
++        rekeyed.mode = Mode::Signed(bonsai_key(OTHER_BONSAI_SECRET).public_key());
++        let mut moved = self.spend.clone();
++        moved.anchor.root[0] ^= 1;
++        let mut swapped_inputs = self.spend.clone();
++        swapped_inputs.nullifiers.reverse();
++        let mut swapped_outputs = self.spend.clone();
++        swapped_outputs.commitments.reverse();
++        let mut balanced = self.spend.clone();
++        balanced.value_balance = ValueSum::zero();
++        for changed in [&setup, &rekeyed, &moved, &swapped_inputs, &swapped_outputs, &balanced] {
++            assert_ne!(changed.sighash(), sighash);
++        }
++
++        let mut transparent = self.spend.clone();
++        transparent.signature = bonsai_key(FIXTURE_BONSAI_SECRET)
++            .sign(&sighash, TRANSPARENT_CONTEXT)
++            .expect("the context is short")
++            .to_vec();
++        assert!(zpq_blake2_160::verify(
++            key,
++            &sighash,
++            TRANSPARENT_CONTEXT,
++            &transparent.signature
++        ));
++        assert!(self.node_check(&transparent, proof).is_err());
++    }
++
 +    /// Verify that changing the public C alone breaks the check.
 +    pub fn check_c(&self,proof:&HinokiProof) {
 +        let mut changed = self.instances.clone();

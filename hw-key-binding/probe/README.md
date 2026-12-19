@@ -77,8 +77,9 @@ adds a `CASES` selector to the bench.
   output are always ordinary notes.
 
   The fixture also models the transaction and a node, as `../sighash.md`
-  defines them. `SigHash` covers the mode, the anchor, the nullifiers, the
-  output commitments, the balance, and `C` or the Bonsai public key. The node
+  defines them. `SigHash` covers the mode, the nullifiers, the output
+  commitments, the balance, and `C` or the Bonsai public key, but not the
+  anchor. The node
   computes `SigHash` and the key digest, supplies the boundary, and sets the
   public inputs a mode doesn't read to zero. On a signed spend it verifies a
   `zpq-blake2-160` 0.4.0 signature over `SigHash` under its own context, then

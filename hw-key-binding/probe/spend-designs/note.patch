@@ -1424,7 +1424,7 @@
      debug_assert_eq!(
 --- a/src/circuit/recovery/testing.rs
 +++ b/src/circuit/recovery/testing.rs
-@@ -5,43 +5,259 @@ use core::fmt;
+@@ -5,43 +5,258 @@
  
  use crate::{
      builder::testing::arb_spendable_note,
@@ -1508,7 +1508,8 @@
 +/// The zero `C`. A node supplies it on a signed spend, and the keys don't
 +/// open it.
 +const NO_C: [u64; super::C_WORDS] = [0; super::C_WORDS];
-+
+ 
+-/// The join-split of the pinned proof, with an input under each address scope.
 +/// Placeholder personalization of the digest that covers the effecting data
 +/// of every JoinSplit in a transaction.
 +const JOINSPLITS_PERSONALIZATION: &[u8; 16] = b"ZTxIdIrnJSplHash";
@@ -1566,7 +1567,7 @@
 +
 +/// A hardware-wallet JoinSplit as a transaction would carry it, without its
 +/// proof. The fixture has no note ciphertexts. `SigHash` covers every field
-+/// but the signature.
++/// but the anchor and the signature.
 +#[derive(Clone)]
 +struct HwJoinSplit {
 +    mode: Mode,
@@ -1578,8 +1579,7 @@
 +    /// none.
 +    signature: Vec<u8>,
 +}
- 
--/// The join-split of the pinned proof, with an input under each address scope.
++
 +impl HwJoinSplit {
 +    /// `SigHash` of a transaction that holds this JoinSplit and nothing else:
 +    /// the transaction digest over the JoinSplits digest alone.
@@ -1592,7 +1592,6 @@
 +            Mode::Setup(_) => KIND_SETUP,
 +            Mode::Signed(_) => KIND_SIGNED,
 +        }]);
-+        effecting.update(&self.anchor.root);
 +        for nullifier in self.nullifiers {
 +            effecting.update(&nullifier.to_bytes());
 +        }
@@ -1696,7 +1695,7 @@
  /// A join-split with the given note values and signed public balance under one
  /// spending key.
  pub(super) fn fixture_with_values(
-@@ -63,6 +279,18 @@ pub(super) fn fixture_with_output_rho(
+@@ -63,6 +278,18 @@
      value_balance: ValueSum,
      rho_from: [usize; NOTES],
  ) -> (IronwoodJoinSplit, Instance) {
@@ -1715,7 +1714,7 @@
      let mut runner = TestRunner::deterministic();
      let base = |runner: &mut TestRunner, amount| {
          arb_spendable_note(NoteValue::from_raw(amount), NoteVersion::V3)
-@@ -73,51 +301,156 @@ pub(super) fn fixture_with_output_rho(
+@@ -73,51 +300,156 @@
      let (sk, first, _, _) = base(&mut runner, inputs[0]);
      let (_, second, _, _) = base(&mut runner, inputs[1]);
      let fvk = FullViewingKey::from(&sk);
@@ -1867,7 +1866,7 @@
 -            scope: Value::known(scopes[index]),
 -        }
 +        nullifier_with(nk, &notes[index], cm)
-+    });
+     });
 +
 +    let input_notes = core::array::from_fn(|index| InputNote {
 +        note: Value::known(notes[index]),
@@ -1881,7 +1880,7 @@
 +            .unwrap(),
 +        ),
 +        scope: Value::known(scopes[index]),
-     });
++    });
      let notes_out: [Note; NOTES] = core::array::from_fn(|index| {
          let (_, note, _, _) = base(&mut runner, outputs[index]);
          let rho = Rho::from_nf_old(nullifiers[rho_from[index]]);
@@ -1900,7 +1899,7 @@
          Note::from_parts(note.recipient(), note.value(), rho, seed, NoteVersion::V3).unwrap()
      });
      let output_notes = notes_out.each_ref().map(|note| {
-@@ -131,19 +464,58 @@ pub(super) fn fixture_with_output_rho(
+@@ -131,21 +463,60 @@
              rseed: Value::known(*note.rseed()),
          }
      });
@@ -1952,8 +1951,8 @@
      };
 -    (circuit, instance)
 +    (circuit, spend)
-+}
-+
+ }
+ 
 +/// The public input columns a node builds for `spend`.
 +fn node_instances(spend: &HwJoinSplit) -> [Vec<Fp>; INSTANCE_COLUMNS] {
 +    spend
@@ -1961,10 +1960,12 @@
 +        .to_halo2_instance()
 +        .try_into()
 +        .expect("recovery instance columns")
- }
- 
++}
++
  /// The two-input, two-output recovery witness and its compiled key: the same
-@@ -153,6 +525,8 @@ pub struct RecoveryBenchmarkFixture {
+ /// key, profile and proof as the pinned Recovery proof.
+ pub struct RecoveryBenchmarkFixture {
+@@ -153,6 +524,8 @@
      key: RecoveryKey,
      instances: [Vec<Fp>; INSTANCE_COLUMNS],
      paths: [RecoveryPath; NOTES],
@@ -1973,7 +1974,7 @@
  }
  
  impl fmt::Debug for RecoveryBenchmarkFixture {
-@@ -199,21 +573,108 @@ impl RecoveryBenchmarkFixture {
+@@ -199,21 +572,112 @@
      fn build_with_key(
          compile: impl FnOnce(&IronwoodJoinSplit<true>) -> Result<RecoveryKey, String>,
      ) -> Self {
@@ -2024,8 +2025,9 @@
 +    }
 +
 +    /// Key-in-note probe: a node accepts the spend with `proof`. On a signed
-+    /// spend, each field that `SigHash` covers changes it, and a node rejects
-+    /// a signature that the same key made under the transparent context.
++    /// spend, each field that `SigHash` covers changes it, the anchor doesn't,
++    /// and a node rejects a signature that the same key made under the
++    /// transparent context.
 +    pub fn check_node(&self, proof: &HinokiProof) {
 +        self.node_check(&self.spend, proof).expect("node");
 +        let Mode::Signed(key) = &self.spend.mode else {
@@ -2037,15 +2039,18 @@
 +        setup.mode = Mode::Setup(NO_C);
 +        let mut rekeyed = self.spend.clone();
 +        rekeyed.mode = Mode::Signed(bonsai_key(OTHER_BONSAI_SECRET).public_key());
++        // The anchor is authorizing data, as in ZIP 229, so the phone can
++        // re-anchor without a new signature.
 +        let mut moved = self.spend.clone();
 +        moved.anchor.root[0] ^= 1;
++        assert_eq!(moved.sighash(), sighash);
 +        let mut swapped_inputs = self.spend.clone();
 +        swapped_inputs.nullifiers.reverse();
 +        let mut swapped_outputs = self.spend.clone();
 +        swapped_outputs.commitments.reverse();
 +        let mut balanced = self.spend.clone();
 +        balanced.value_balance = ValueSum::zero();
-+        for changed in [&setup, &rekeyed, &moved, &swapped_inputs, &swapped_outputs, &balanced] {
++        for changed in [&setup, &rekeyed, &swapped_inputs, &swapped_outputs, &balanced] {
 +            assert_ne!(changed.sighash(), sighash);
 +        }
 +

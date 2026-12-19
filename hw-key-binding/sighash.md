@@ -7,13 +7,13 @@ Draft, 18 December 2026. Not a specification. It fills the A7 gap in [Key in the
 `SigHash` stays the transaction's signature digest for shielded signatures, built the way ZIP 244 builds it. The JoinSplits add one digest to it. For a hardware-wallet JoinSplit that digest covers:
 
 - its kind, which carries the mode bit
-- the anchor, both nullifiers, both output commitments and the value balance
+- both nullifiers, both output commitments and the value balance
 - every byte of both outputs' note encryption fields
 - `C` on a setup spend, or the Bonsai public key on a signed spend
 
-It doesn't cover the proofs or the Bonsai signature. The public inputs that a mode doesn't read aren't transaction fields at all. Nodes set them to zero.
+It doesn't cover the proofs, the Bonsai signature or the anchor. The anchor is authorizing data, as ZIP 229 makes it for the other pools. The public inputs that a mode doesn't read aren't transaction fields at all. Nodes set them to zero.
 
-So every public input of the JoinSplit proof is either covered by `SigHash` or supplied by the node. The phone, which makes the proof, picks none of them freely.
+So every public input of the JoinSplit proof is covered by `SigHash`, supplied by the node, or the anchor, which nodes check is an earlier block's root. The phone, which makes the proof, picks nothing else.
 
 On a setup spend, `SigHash` is the binding proof's message. On a signed spend, the device signs `SigHash` with Bonsai under a signing context of its own.
 
@@ -30,7 +30,7 @@ One hardware-wallet JoinSplit carries these. Effecting data is what the txid and
 | Field | Bytes | Setup spend | Signed spend | In `SigHash` |
 |---|---|---|---|---|
 | `kind` | 1 | `0x01` | `0x02` | Yes |
-| `anchor` | 32 | Present | Present | Yes |
+| `anchor` | 32 | Present | Present | No |
 | `nf` | 2 × 32 | Present | Present | Yes |
 | `cmx` | 2 × 32 | Present | Present | Yes |
 | `vNet` | 8 | Present | Present | Yes |
@@ -51,7 +51,6 @@ One hardware-wallet JoinSplit carries these. Effecting data is what the txid and
 joinsplits_digest = BLAKE2b-256("ZTxIdIrnJSplHash", D_1 || ... || D_n)
 
 D_i = kind
-   || anchor
    || nf_1 || nf_2
    || cmx_1 || cmx_2
    || vNet                 8 bytes, signed, little-endian
@@ -74,7 +73,7 @@ txid_digest = BLAKE2b-256("ZcashTxHash_" || consensusBranchId,
 
 `SigHash` is then ZIP 244's signature digest as a Sapling Spend or an Orchard Action uses it. With no transparent inputs it equals the txid digest. With transparent inputs, `transparent_digest` is replaced by `transparent_sig_digest` with `hash_type = SIGHASH_ALL` and `txin_sig_digest` the hash of the empty string. So `SigHash` also covers the header (version, consensus branch, lock time, expiry height), every transparent input and output, and every other pool's bundle. That is "the rest of the transaction".
 
-`ironwood_digest_v6` still covers Ironwood actions as it does today. Compared with it, a JoinSplit has no `rk` or `cv`, carries `vNet` in the clear, and adds `kind` and `C` or `bonsaiPk`. It also covers the anchor, which `ironwood_digest_v6` leaves to the auth digest. See Open.
+`ironwood_digest_v6` still covers Ironwood actions as it does today. Compared with it, a JoinSplit has no `rk` or `cv`, carries `vNet` in the clear, and adds `kind` and `C` or `bonsaiPk`. Like it, it leaves the anchor to the auth digest.
 
 A transaction has one `SigHash`. Every JoinSplit proof, binding proof and Bonsai signature in it uses the same one.
 
@@ -107,7 +106,7 @@ The device computes all of `SigHash` itself, from the transaction bytes it parse
 - The Sapling, Orchard and Ironwood bundle digests, if the transaction has those bundles.
 - `joinsplits_digest`, over every JoinSplit in the transaction, not only its own.
 
-It hashes the anchor and the other fields as the transaction gives them. For its own JoinSplits it first checks the fields that the soundness note's device rules name:
+It hashes the fields as the transaction gives them. For its own JoinSplits it first checks the fields that the soundness note's device rules name:
 
 - **Setup spend.** `SigHash` covers `C`, so `C` comes first. The device picks `r` and `extra` and returns `C`. The phone puts `C` in the transaction. Then the device checks that the transaction's `C` is that one, computes `SigHash` and proves.
 - **Signed spend.** The device checks that `bonsaiPk` is the key it derives for the first input, then signs `SigHash` under `ZcashJ`. This replaces the check that the key's digest is the spend's `k`, since `k` isn't a field.
@@ -123,7 +122,7 @@ It makes one binding proof or signature for each of its JoinSplits, all over the
 | Note encryption fields | The phone swaps an output's ciphertext. The commitment is unchanged, but the payee can't find or open the note. |
 | The rest of the transaction | The phone changes a transparent output, or replays the spend under another consensus branch. |
 | `kind` | I found no attack. Turning a signed spend into a setup spend needs a binding proof, and the reverse needs a Bonsai signature. It's covered so the txid fixes the mode and the argument doesn't rest on that. |
-| `anchor` | I found no attack. The argument only needs the node to accept the anchor as an earlier block's root, and the proof is made against it. It's covered so that nothing the phone picks is outside what the device approved. |
+| `anchor`, left out | Nothing. The argument only needs the node to accept the anchor as an earlier block's root, and the proof is made against it. Leaving it out lets the phone re-anchor a spend, for example after a reorg, without a new binding proof or signature, as for the other pools. |
 | `bonsaiPk` | Bonsai's message hash already takes the public key, so a signature can't move to another key. Covering it fixes the key in the txid and lets nodes derive `k`. If `k` were a field outside `SigHash`, only the proof would tie it to the input note, through A2 for the authority byte, which nobody has checked. |
 | Zeros for unread inputs | As fields outside `SigHash`, the phone could prove again with other values and change the transaction's bytes without changing what it does. As fields inside it, the device would need a rule for their values. Leaving them out avoids both. |
 | Its own signing context | A `ZcashT` signature made for a transparent spend could be replayed here if a key were ever shared. |
@@ -138,7 +137,6 @@ Not in the probe: N1's binding proof over `SigHash`, `enc`, and the other childr
 
 ## Open
 
-- **Anchor.** ZIP 229 moves anchors from effecting to authorizing data in version 6, and ZIP 248 does the same for version 7, so a bundle can be re-anchored without changing the txid. This note covers the anchor, as A7 says. The cost is that the phone can't re-anchor a spend without the device signing again. To follow ZIP 229 instead, drop `anchor` from `D_i` and put it in the auth digest. The argument doesn't change either way.
 - **Names.** `ZTxIdIrnJSplHash`, `Zcash_HwBonsaiPk`, `ZcashJ` and the `kind` values.
 - **`enc`.** The statement page leaves note encryption open. Whatever an output carries goes in whole, with a fixed length or its own length prefix. ZIP 244 splits action data into compact, memo and noncompact digests for light clients. Doing that here changes the tree's shape, not what's covered.
 - **Where the digest sits.** Above it's a sixth child in version 6. Under ZIP 248 it would be a new bundle's effecting digest, and each signature would carry a `sighashInfo`.

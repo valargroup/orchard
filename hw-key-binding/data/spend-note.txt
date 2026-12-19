@@ -208,8 +208,9 @@ Node check
 The fixture models the transaction and a node, as ../sighash.md defines them.
 The transaction holds one JoinSplit, so SigHash is the transaction digest
 over the JoinSplits digest alone, with branch ID 0 and no note ciphertexts.
-That digest covers the kind (the mode), the anchor, both nullifiers, both
-output commitments, the balance, and C or the Bonsai public key.
+That digest covers the kind (the mode), both nullifiers, both output
+commitments, the balance, and C or the Bonsai public key. The anchor is
+authorizing data, as in ZIP 229.
 
 The node computes SigHash, takes the key digest from the attached Bonsai
 public key, supplies the boundary, and sets C to zero on a signed spend and
@@ -225,9 +226,12 @@ arithmetic_bits=2817749, binary_only_bits=872469, 43/64 columns.
 
 check_node runs on the first proof of every run. The node accepts the spend
 in both modes. On a signed spend it also checks that SigHash changes when
-the mode, the key, the anchor, the order of the nullifiers, the order of the
-commitments or the balance changes, and that a signature the same key made
-under "ZcashT" verifies under that context and is rejected under this one.
+the mode, the key, the order of the nullifiers, the order of the
+commitments or the balance changes, that it doesn't change when the anchor
+does, and that a signature the same key made under "ZcashT" verifies under
+that context and is rejected under this one. Rerun with the anchor left out:
+both modes pass, message and key are rejected by the node, and input still
+fails to prove.
 
 Two NOTE_BREAK cases on a signed spend make a proof that verifies for the
 prover's public inputs, and the node rejects the spend:

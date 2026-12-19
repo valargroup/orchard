@@ -38,7 +38,7 @@ One hardware-wallet JoinSplit carries these. Effecting data is what the txid and
 | `C` | 64 | Present | Absent | Yes |
 | `bonsaiPk` | 40 | Absent | Present | Yes |
 | `proof` | About 63 KB | Present | Present | No |
-| `bindingProof` | About 52 KB | Present | Absent | No |
+| `bindingProof` | About 60 KB | Present | Absent | No |
 | `bonsaiSig` | 7,812 | Absent | Present | No |
 
 - `kind` values are placeholders. `0x00` is the software JoinSplit, which has no `C`, `bonsaiPk`, `bindingProof` or `bonsaiSig`. Any other value is invalid.

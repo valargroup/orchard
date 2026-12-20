@@ -57,16 +57,17 @@ use super::{
     },
     prf_expand::INTERNAL_RIVK_DOMAIN,
     proof::{
+        self,
         binary::{self, Recipe},
         instance_refs, instance_shape_with,
         layout::Layout,
         preimages::{self, known, note_calls, prf},
-        PROFILE, RECOVERY_HASH_WORD_BUDGETS,
+        RecoveryKey, PROFILE, RECOVERY_HASH_WORD_BUDGETS,
     },
     tree::{LegacyLeaf, RecoveryAnchor, RecoveryPath},
-    viewing_keys, Cell, Config, Fp, InputNote, Instance, OutputNote, Scalar, COMMITMENT_ROW,
-    FIELD_BYTES, FIELD_WORDS, NOTES, NULLIFIER_ROW, PRIMARY_COLUMN, ROOT_LIMBS, ROOT_ROW, ROW_LOG,
-    SIGHASH_WORDS,
+    viewing_keys, Cell, Config, Fp, InputNote, Instance, IronwoodJoinSplit, OutputNote, Scalar,
+    COMMITMENT_ROW, FIELD_BYTES, FIELD_WORDS, NOTES, NULLIFIER_ROW, PRIMARY_COLUMN, ROOT_LIMBS,
+    ROOT_ROW, ROW_LOG, SIGHASH_WORDS,
 };
 
 mod bonsai;
@@ -341,9 +342,18 @@ impl JoinSplitWitness {
     fn circuit<const PAYMENT: bool>(&self) -> HardwareJoinSplit<PAYMENT> {
         let keys = self.fvk.to_bytes();
         let keys = keys.as_chunks::<FIELD_BYTES>().0;
+        let (inputs, outputs) = self.notes();
         HardwareJoinSplit {
             keys: Value::known([keys[0], keys[1], keys[2]]),
-            inputs: self.inputs.each_ref().map(|(note, path)| InputNote {
+            inputs,
+            outputs,
+        }
+    }
+
+    /// The private inputs of every note, as both forms of the circuit take them.
+    fn notes(&self) -> ([InputNote; NOTES], [OutputNote; NOTES]) {
+        (
+            self.inputs.each_ref().map(|(note, path)| InputNote {
                 note: Value::known(*note),
                 g_d: Value::known(note.recipient().g_d().to_affine()),
                 path: Some(RecoveryPath {
@@ -357,14 +367,14 @@ impl JoinSplitWitness {
                         .expect("checked in new"),
                 ),
             }),
-            outputs: self.outputs.each_ref().map(|note| OutputNote {
+            self.outputs.each_ref().map(|note| OutputNote {
                 g_d: Value::known(note.recipient().g_d().to_affine()),
                 pk_d: Value::known(note.recipient().pk_d().inner().to_affine()),
                 value: Value::known(note.value()),
                 rho: Value::known(note.rho()),
                 rseed: Value::known(*note.rseed()),
             }),
-        }
+        )
     }
 }
 
@@ -499,6 +509,76 @@ impl PaymentKey {
     /// The digest of the compiled key.
     pub fn key_digest(&self) -> [u8; 32] {
         self.key.key.key_digest()
+    }
+}
+
+/// The compiled spending-key form of the JoinSplit, which a software wallet proves:
+/// the circuit derives every key from `sk`. It is the pinned Recovery key.
+#[derive(Debug)]
+pub struct SoftwareKey(RecoveryKey);
+
+impl SoftwareKey {
+    /// Compiles the statement. Fails if the key differs from the pinned digest.
+    pub fn new() -> Result<Self, String> {
+        let empty = IronwoodJoinSplit::<true> {
+            sk: Value::unknown(),
+            inputs: core::array::from_fn(|_| InputNote {
+                note: Value::unknown(),
+                g_d: Value::unknown(),
+                path: None,
+                scope: Value::unknown(),
+            }),
+            outputs: core::array::from_fn(|_| OutputNote {
+                g_d: Value::unknown(),
+                pk_d: Value::unknown(),
+                value: Value::unknown(),
+                rho: Value::unknown(),
+                rseed: Value::unknown(),
+            }),
+        };
+        RecoveryKey::from_circuit(&empty).map(Self)
+    }
+
+    /// Proves the JoinSplit of `witness`, whose viewing key must be the one of `sk`,
+    /// over `sighash`.
+    pub fn prove(
+        &self,
+        sk: &SpendingKey,
+        witness: &JoinSplitWitness,
+        sighash: &[u8; 32],
+    ) -> Result<Vec<u8>, String> {
+        if FullViewingKey::from(sk) != witness.fvk {
+            return Err("the notes are not under this spending key".into());
+        }
+        let instances = witness
+            .public()?
+            .instances(sighash, None)
+            .ok_or("invalid public inputs")?;
+        let (inputs, outputs) = witness.notes();
+        let circuit = IronwoodJoinSplit::<true> {
+            sk: Value::known(sk.clone()),
+            inputs,
+            outputs,
+        };
+        let paths = proof::paths(&circuit)?;
+        self.0
+            .prove_with_paths(&circuit, &instance_refs(&instances), &paths)
+            .map(|proof| proof.to_bytes())
+    }
+
+    /// Returns whether `proof` proves a JoinSplit with these public inputs over
+    /// `sighash`.
+    pub fn verify(&self, public: &JoinSplitPublic, sighash: &[u8; 32], proof: &[u8]) -> bool {
+        public.instances(sighash, None).is_some_and(|instances| {
+            self.0
+                .decode_proof(&instances, proof)
+                .is_some_and(|proof| self.0.verify_instances(&instances, &proof))
+        })
+    }
+
+    /// The digest of the compiled key.
+    pub fn key_digest(&self) -> [u8; 32] {
+        self.0.key_digest()
     }
 }
 

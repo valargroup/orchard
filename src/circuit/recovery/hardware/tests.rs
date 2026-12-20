@@ -257,3 +257,20 @@ fn payment_needs_a_registered_key_and_its_signature() {
         ));
     }
 }
+
+#[test]
+fn software_spends_from_the_shared_tree() {
+    // Registration leaves sit in the same tree, and a software wallet still spends.
+    let chain = Chain::new();
+    let alice = SpendingKey::from_bytes(bytes(1)).unwrap();
+    let key = SoftwareKey::new().expect("the pinned Recovery key");
+    let witness = chain.payment();
+    let public = witness.public().unwrap();
+    let sighash = bytes(40);
+    let proof = key.prove(&alice, &witness, &sighash).unwrap();
+    std::eprintln!("software proof: {} bytes", proof.len());
+    assert!(key.verify(&public, &sighash, &proof));
+    assert!(!key.verify(&public, &bytes(41), &proof));
+    let bob = SpendingKey::from_bytes(bytes(2)).unwrap();
+    assert!(key.prove(&bob, &witness, &sighash).is_err());
+}

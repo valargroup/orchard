@@ -1423,7 +1423,9 @@ pub use recovery::RecoveryBenchmarkFixture;
 
 /// The experimental hardware-wallet key binding statement.
 #[cfg(feature = "recovery-circuit")]
-pub use recovery::{KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentTrapdoor};
+pub use recovery::{
+    KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor,
+};
 
 #[cfg(test)]
 mod benchmark;

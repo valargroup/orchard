@@ -20,7 +20,7 @@ fn key() -> &'static KeyBindingKey {
 /// A vector's inputs, as the statement's types.
 struct Case {
     sk: SpendingKey,
-    extra: [u8; KEY_BINDING_EXTRA_BYTES],
+    extra: KeyCommitmentExtra,
     trapdoor: KeyCommitmentTrapdoor,
     message: [u8; KEY_BINDING_MESSAGE_BYTES],
     commitment: KeyCommitment,
@@ -30,7 +30,7 @@ impl From<&TestVector> for Case {
     fn from(vector: &TestVector) -> Self {
         Self {
             sk: SpendingKey::from_bytes(vector.sk).unwrap(),
-            extra: vector.extra,
+            extra: KeyCommitmentExtra::from_bytes(vector.extra),
             trapdoor: KeyCommitmentTrapdoor::from_bytes(vector.trapdoor),
             message: vector.message,
             commitment: KeyCommitment::from_bytes(vector.commitment),

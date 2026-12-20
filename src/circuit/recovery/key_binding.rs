@@ -22,7 +22,7 @@ use halo2_proofs::{
         Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
     },
 };
-use rand::Rng;
+use rand::CryptoRng;
 
 use super::{
     keys::{legacy_key_limbs, spend_validating_key_x},
@@ -95,6 +95,24 @@ const PROFILE: OpeningProfile<'static> = OpeningProfile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyCommitment([u8; KEY_COMMITMENT_BYTES]);
 
+/// The `extra` bytes that a [`KeyCommitment`] binds beside the keys. What they
+/// carry belongs to the spend design, for example the digest of a key that
+/// authorizes later spends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyCommitmentExtra([u8; KEY_BINDING_EXTRA_BYTES]);
+
+impl KeyCommitmentExtra {
+    /// Wraps the bytes to commit to.
+    pub fn from_bytes(bytes: [u8; KEY_BINDING_EXTRA_BYTES]) -> Self {
+        Self(bytes)
+    }
+
+    /// Returns the committed bytes.
+    pub fn to_bytes(&self) -> [u8; KEY_BINDING_EXTRA_BYTES] {
+        self.0
+    }
+}
+
 impl KeyCommitment {
     /// Commits to the keys of `fvk` and to `extra` under `trapdoor`.
     ///
@@ -102,7 +120,7 @@ impl KeyCommitment {
     /// key with `use_qsk = false`, since the statement derives `rivk_ext` from `sk`.
     pub fn derive(
         fvk: &FullViewingKey,
-        extra: &[u8; KEY_BINDING_EXTRA_BYTES],
+        extra: &KeyCommitmentExtra,
         trapdoor: &KeyCommitmentTrapdoor,
     ) -> Self {
         let digest = blake2b_simd::Params::new()
@@ -124,12 +142,20 @@ impl KeyCommitment {
 
 /// The randomness `r` of a [`KeyCommitment`]. A wallet picks a fresh one for
 /// each commitment it publishes, since it is all that hides the keys.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct KeyCommitmentTrapdoor([u8; KEY_BYTES]);
+
+impl fmt::Debug for KeyCommitmentTrapdoor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Deliberately redacted: the trapdoor hides the committed keys.
+        f.debug_struct("KeyCommitmentTrapdoor")
+            .finish_non_exhaustive()
+    }
+}
 
 impl KeyCommitmentTrapdoor {
     /// Samples a uniformly random trapdoor.
-    pub fn random(rng: &mut impl Rng) -> Self {
+    pub fn random(rng: &mut impl CryptoRng) -> Self {
         let mut bytes = [0; KEY_BYTES];
         rng.fill_bytes(&mut bytes);
         Self(bytes)
@@ -147,8 +173,21 @@ impl KeyCommitmentTrapdoor {
 }
 
 /// An encoded key binding proof.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct KeyBindingProof(Vec<u8>);
+
+impl fmt::Debug for KeyBindingProof {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if f.alternate() {
+            f.debug_tuple("KeyBindingProof").field(&self.0).finish()
+        } else {
+            // By default, only show the proof length, as `orchard::Proof` does.
+            f.debug_tuple("KeyBindingProof")
+                .field(&format_args!("{} bytes", self.0.len()))
+                .finish()
+        }
+    }
+}
 
 impl KeyBindingProof {
     /// Wraps an encoded proof. [`KeyBindingKey::verify`] rejects one that does
@@ -164,6 +203,10 @@ impl KeyBindingProof {
 }
 
 /// The compiled key binding statement, shared by provers and verifiers.
+///
+/// Experimental: the commitment's domain byte and the transcript domain are
+/// placeholders until assigned, and Hinoki's complete soundness and
+/// zero-knowledge analyses are still open.
 pub struct KeyBindingKey {
     key: HinokiKey,
 }
@@ -191,7 +234,7 @@ impl KeyBindingKey {
     pub fn prove(
         &self,
         sk: &SpendingKey,
-        extra: &[u8; KEY_BINDING_EXTRA_BYTES],
+        extra: &KeyCommitmentExtra,
         trapdoor: &KeyCommitmentTrapdoor,
         message: &[u8; KEY_BINDING_MESSAGE_BYTES],
     ) -> Result<KeyBindingProof, String> {
@@ -249,14 +292,10 @@ struct KeyBinding {
 
 impl KeyBinding {
     /// The witness for `sk`'s keys and `extra` under `trapdoor`.
-    fn new(
-        sk: &SpendingKey,
-        extra: &[u8; KEY_BINDING_EXTRA_BYTES],
-        trapdoor: &KeyCommitmentTrapdoor,
-    ) -> Self {
+    fn new(sk: &SpendingKey, extra: &KeyCommitmentExtra, trapdoor: &KeyCommitmentTrapdoor) -> Self {
         Self {
             sk: Value::known(*sk.to_bytes()),
-            extra: Value::known(*extra),
+            extra: Value::known(extra.0),
             trapdoor: Value::known(trapdoor.0),
         }
     }
@@ -358,14 +397,14 @@ impl Circuit<Fp> for KeyBinding {
 /// The input of `PRF^expand` that gives the commitment: `r || D || fvk || extra`.
 fn commitment_preimage(
     fvk: &FullViewingKey,
-    extra: &[u8; KEY_BINDING_EXTRA_BYTES],
+    extra: &KeyCommitmentExtra,
     trapdoor: &KeyCommitmentTrapdoor,
 ) -> Vec<u8> {
     [
         trapdoor.0.as_slice(),
         &[COMMITMENT_DOMAIN],
         &fvk.to_bytes(),
-        extra,
+        &extra.0,
     ]
     .concat()
 }
@@ -374,7 +413,7 @@ fn commitment_preimage(
 fn preimages(
     sk: &SpendingKey,
     fvk: &FullViewingKey,
-    extra: &[u8; KEY_BINDING_EXTRA_BYTES],
+    extra: &KeyCommitmentExtra,
     trapdoor: &KeyCommitmentTrapdoor,
 ) -> Vec<Vec<u8>> {
     let key_derivation = |domain| [sk.to_bytes().as_slice(), &[domain]].concat();

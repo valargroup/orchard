@@ -141,7 +141,9 @@ mod proof;
 mod testing;
 mod tree;
 
-pub use key_binding::{KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentTrapdoor};
+pub use key_binding::{
+    KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor,
+};
 pub use testing::RecoveryBenchmarkFixture;
 #[cfg(test)]
 mod tests;

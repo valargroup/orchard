@@ -15,7 +15,7 @@ and this project adheres to Rust's notion of
   Until Hinoki is released, this branch pins `halo2_gadgets`, `halo2_proofs`
   and `halo2_poseidon` directly. Downstream crates that share Halo 2 types
   with Orchard should use the same Git URL and revision as `Cargo.toml`.
-- `orchard::circuit::{KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentTrapdoor}`,
+- `orchard::circuit::{KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor}`,
   behind the `recovery-circuit` feature flag. They prove and verify an
   experimental key binding statement for hardware wallets: knowledge of a
   spending key whose full viewing key, with 32 caller-chosen bytes, opens a

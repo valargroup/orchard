@@ -23,8 +23,9 @@
 //!
 //! - The mode is two separate keys, not a public mode bit in one statement.
 //! - `H_reg` is BLAKE3 under its own derive-key context, and registration leaves
-//!   share the rehashed note tree. The contexts, the transcript domains and the
-//!   Bonsai signing context are placeholders.
+//!   share the rehashed note tree.
+//! - The contexts, transcript domains and `PRF^expand` bytes are working values,
+//!   named like the recovery tree's and not yet assigned by a ZIP.
 //! - The Bonsai check follows `zpq-blake2-160` 0.4.0 ([`ZPQ_BLAKE2_160_V0_4_0`]), the
 //!   newest profile with both a Rust signer and an in-circuit verifier.
 //! - Nothing pins the compiled keys. Each process compiles them from this code.
@@ -43,8 +44,8 @@ use halo2_proofs::{
 };
 
 use crate::{
-    keys::FullViewingKey,
-    note::{ExtractedNoteCommitment, Nullifier, RandomSeed, Rho},
+    keys::{FullViewingKey, SpendingKey},
+    note::{ExtractedNoteCommitment, Nullifier, RandomSeed, Rho, PRF_EXPAND_PERSONALIZATION},
     value::{NoteValue, ValueSum},
     Address, Note, NoteVersion,
 };
@@ -84,10 +85,60 @@ const KEY_WORDS: usize = 3 * FIELD_WORDS;
 const COMMITMENT_WORDS: usize = 8;
 /// The region of the cells that the binary gates bind.
 const HARDWARE_REGION: &str = "hardware wallet bindings";
-/// Separates the payment statement's transcripts. Demo value, not assigned.
-const PAYMENT_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-payment/demo/v1";
-/// Separates the validity statement's transcripts. Demo value, not assigned.
-const VALIDITY_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-validity/demo/v1";
+/// Separates the payment statement's transcripts.
+const PAYMENT_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-payment/native-pallas/v1";
+/// Separates the validity statement's transcripts.
+const VALIDITY_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-validity/native-pallas/v1";
+/// The leading bytes of the `PRF^expand_sk` calls in [`DeviceSecrets::derive`]. No
+/// other `PRF^expand` call starts with them.
+const BONSAI_SECRET_DOMAIN: u8 = 0xf0;
+const BONSAI_PUBLIC_SEED_DOMAIN: u8 = 0xf1;
+const TRAPDOOR_DOMAIN: u8 = 0xf2;
+
+/// The secrets a hardware wallet derives from an account's spending key for the key
+/// switch. Each is the start of `PRF^expand_sk` under its own leading byte, so a
+/// device restored from the same seed derives the same Bonsai key and `C`, and
+/// viewing keys alone give neither.
+pub struct DeviceSecrets {
+    /// The secret that the Bonsai key is built from.
+    pub bonsai_secret: [u8; 40],
+    /// The Bonsai key's public seed.
+    pub bonsai_public_seed: [u8; 20],
+    /// The trapdoor `r` of the key commitment.
+    pub trapdoor: KeyCommitmentTrapdoor,
+}
+
+impl core::fmt::Debug for DeviceSecrets {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Deliberately redacted, like the trapdoor.
+        f.debug_struct("DeviceSecrets").finish_non_exhaustive()
+    }
+}
+
+impl DeviceSecrets {
+    /// Derives the secrets of the account whose spending key is `sk`.
+    pub fn derive(sk: &SpendingKey) -> Self {
+        let expand = |domain: u8| {
+            *blake2b_simd::Params::new()
+                .personal(PRF_EXPAND_PERSONALIZATION)
+                .to_state()
+                .update(sk.to_bytes())
+                .update(&[domain])
+                .finalize()
+                .as_array()
+        };
+        let prefix = "a prefix of a BLAKE2b-512 digest";
+        Self {
+            bonsai_secret: expand(BONSAI_SECRET_DOMAIN)[..40].try_into().expect(prefix),
+            bonsai_public_seed: expand(BONSAI_PUBLIC_SEED_DOMAIN)[..20]
+                .try_into()
+                .expect(prefix),
+            trapdoor: KeyCommitmentTrapdoor::from_bytes(
+                expand(TRAPDOOR_DOMAIN)[..32].try_into().expect(prefix),
+            ),
+        }
+    }
+}
 
 /// A Bonsai signature format that the payment statement checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1432,9 +1432,9 @@ pub use recovery::{
 #[cfg(feature = "recovery-circuit")]
 pub mod hardware_wallet {
     pub use super::recovery::{
-        note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, HardwareTree,
-        JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey, TreePath, ValidityKey,
-        ZPQ_BLAKE2_160_V0_4_0,
+        note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, DeviceSecrets,
+        HardwareTree, JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey,
+        TreePath, ValidityKey, ZPQ_BLAKE2_160_V0_4_0,
     };
 }
 

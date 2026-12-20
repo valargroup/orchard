@@ -143,8 +143,8 @@ mod testing;
 mod tree;
 
 pub use hardware::{
-    note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, HardwareTree, JoinSplitPublic,
-    JoinSplitWitness, PaymentAuthorization, PaymentKey, TreePath, ValidityKey,
+    note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, DeviceSecrets, HardwareTree,
+    JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey, TreePath, ValidityKey,
     ZPQ_BLAKE2_160_V0_4_0,
 };
 pub use key_switch_authorization::{

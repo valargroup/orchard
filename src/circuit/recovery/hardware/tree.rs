@@ -11,9 +11,9 @@ use super::super::{
     tree::{leaf_digest, parent, Digest, LegacyLeaf, RecoveryTree, DEPTH},
 };
 
-/// BLAKE3 derive-key context of a registration leaf `H_reg(C)`. Demo value, not
-/// assigned: it only has to differ from the note leaf context.
-pub(super) const REGISTRATION_CONTEXT: &str = "Zcash Ironwood key switch registration leaf v1 demo";
+/// BLAKE3 derive-key context of a registration leaf `H_reg(C)`. It differs from the
+/// note, empty leaf and interior node contexts.
+pub(super) const REGISTRATION_CONTEXT: &str = "Zcash Ironwood recovery registration leaf v1";
 
 /// The leaf digest of a note: BLAKE3 of its extracted commitment and `rho`, under
 /// the note leaf context.

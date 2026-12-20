@@ -19,7 +19,7 @@ and this project adheres to Rust's notion of
   behind the `recovery-circuit` feature flag. They prove and verify an
   experimental key binding statement for hardware wallets: knowledge of a
   spending key whose full viewing key, with 32 caller-chosen bytes, opens a
-  64-byte commitment, bound to a 32-byte message. A proof is about 59 KB. The
+  64-byte commitment, bound to a 32-byte message. A proof is about 60 KB. The
   commitment's domain byte and the transcript domain are placeholders until
   they are assigned.
 

@@ -73,8 +73,8 @@ const PREIMAGE_BYTES: [usize; 4] = [
     KEY_BYTES + DOMAIN_BYTES + FVK_BYTES + KEY_BINDING_EXTRA_BYTES,
 ];
 /// Checks every three-operand word addition of the BLAKE2b compressions in the
-/// Pallas relation rather than as bit adders. The JoinSplit caps these to leave
-/// room for its proof masks, but this statement's fit.
+/// Pallas relation rather than as bit adders. The JoinSplit caps them to leave
+/// room for its proof masks. This statement's four hashes need no cap.
 const WORD_ADDITIONS: usize = usize::MAX;
 /// Rows of the witness grid. 2^14 rows of 64 columns take about half the field
 /// products of 2^16 rows of 16, and the witness does not fit 2^12.

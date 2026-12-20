@@ -6,9 +6,12 @@ makes this much smaller proof: that it knows the `sk` behind a commitment `C` to
 the wallet's keys. A spend circuit then opens `C` instead of deriving the keys
 from `sk`.
 
-This is ZIP 2005's `SoK^sk` (its `BindKeys^sk`, for keys with `use_qsk = false`),
-with the public keys hidden behind `C`. That's how ZIP 2005's "Usage with hardware
-wallets" hides `qk` behind `LinkCommit` for `SoK^qsk`.
+This adapts ZIP 2005's `SoK^sk` (its `BindKeys^sk`, for keys with
+`use_qsk = false`) by hiding the public keys behind `C`, as ZIP 2005's "Usage with
+hardware wallets" hides `qk` behind `LinkCommit` for `SoK^qsk`. `BindKeys^sk`
+takes the point `[ask] G^Orchard`, while `C` takes only its x-coordinate `ak`, as
+the raw full viewing key encoding does. The sign normalization of `ask` in § 4.2.3
+leaves that x-coordinate unchanged.
 
 # Statement
 
@@ -30,8 +33,9 @@ after `D` are the raw full viewing key encoding of § 5.6.4.4, so
 it through its transcript, as the JoinSplit binds `SigHash`, which makes the proof
 a signature of knowledge on `M`.
 
-What `extra` and `M` carry belongs to the spend design, for example the digest of
-a Bonsai public key and the spend's `SigHash`.
+What `extra` and `M` carry belongs to the spend design. A proof made once at
+setup might commit in `extra` to the digest of a key that authorizes later spends.
+A proof made for each spend would sign that spend's `SigHash` as `M` instead.
 
 `C` is eight little-endian 64-bit words in the first instance column. `M` is two
 little-endian 128-bit words in the second. The key's instance shape rejects any
@@ -56,7 +60,9 @@ other column length or a word out of range, so each `(C, M)` has one encoding.
 **Hiding.** `PRF^expand` is a pseudorandom function (§ 4.1.2). Under a uniform,
 secret `r`, `C` reveals nothing about the keys or `extra`. A wallet picks a fresh
 `r` for every `C` it publishes. Two commitments to the same keys under different
-`r` can't be linked. The same `r` and `extra` give the same `C`.
+`r` can't be linked. The same `r` and `extra` give the same `C`. The proof hides
+`sk`, `r` and `extra` only as far as Hinoki's witness masking does, and Halo 2
+still lists a complete zero-knowledge analysis of Hinoki as open.
 
 **Binding.** Two openings of one `C` are a BLAKE2b-512 collision. The preimage is
 injective: every field has a fixed width, `D` separates it from every other
@@ -71,9 +77,10 @@ ZIP 2005 does, also makes `C` collapse-binding, which is what ZIP 2005 asks of
 public input through the transcript. The JoinSplit relies on the same property
 for `SigHash`. Changing either `C` or `M` fails verification.
 
-**Opening profile.** The device proves with `PROFILE`, at 2^14 rows. Hinoki derives
-each query stage's count from a 128-bit target less the grinding bits
-(`Policy::security` in `halo2_proofs`' BEEP opening), and the JoinSplit's profile
+**Opening profile.** The device proves with `PROFILE`, at 2^14 rows. Hinoki gives
+each of the two query stages half of a 2^-128 error budget, so it derives each
+stage's query count from a 129-bit target less the grinding bits
+(`Policy::security` in `halo2_proofs`' BEEP opening). The JoinSplit's profile
 uses the same rule. Lower grinding means more queries, not a lower target. Both
 profiles fix Johnson slacks, so both stay inside the Johnson radius. Per query
 stage, for distinct query positions as Hinoki samples them, at each key's size:
@@ -81,9 +88,11 @@ stage, for distinct query positions as Hinoki samples them, at each key's size:
 | Profile | Packed words | Rates | Grinding | Queries (bits) per stage | With grinding |
 |---------|--------------|-------|----------|--------------------------|---------------|
 | JoinSplit | 2^15 | 2^-6, 2^-8 | 18 | 37 (111.0), 28 (111.5) | 129.0, 129.5 |
-| Key binding | 2^13 | 2^-4, 2^-7 | 13 | 58 (116.8), 33 (116.2) | 129.8, 129.2 |
+| Key binding | 2^13 | 2^-4, 2^-7 | 13 | 58 (116.8), 33 (116.1) | 129.8, 129.1 |
 
-Hinoki's own soundness analysis covers both profiles alike.
+These are the opening's parameter targets, not a proof of the composed system's
+soundness. Halo 2 still lists a complete soundness analysis of Hinoki as open, for
+both profiles alike.
 
 **Security level.** `C` keeps the full 64-byte output, so it clears a 144-bit
 collision margin. The 128-bit parts are Hinoki's round-by-round target, `M`, and
@@ -103,5 +112,4 @@ key as a field element, it must range-check `ak` and `nk` below `q_P` and
 - `TRANSCRIPT_DOMAIN`. It follows the JoinSplit's
   `zcash/ironwood-bitz-signed-recovery/native-pallas/v1`.
 
-Changing either one changes `KEY_DIGEST`, the test vectors and the stored device
-proof.
+Changing either one changes `KEY_DIGEST` and the test vectors.

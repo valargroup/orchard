@@ -117,6 +117,14 @@ git = "https://github.com/valargroup/halo2.git"
 rev = "0bf5122d830f29afa31e77579c13f85c780fde33"
 features = ["test-dependencies"]
 
+# The key switch authorization tests prove with the low-memory device prover.
+[dev-dependencies.halo2_proofs]
+version = "0.4"
+git = "https://github.com/valargroup/halo2.git"
+rev = "0bf5122d830f29afa31e77579c13f85c780fde33"
+default-features = false
+features = ["device-key"]
+
 [target.'cfg(unix)'.dev-dependencies]
 inferno = { version = "0.11", default-features = false, features = ["multithreaded", "nameattr"] }
 libc = "0.2"

@@ -161,18 +161,15 @@ CASES=plain RAYON_NUM_THREADS=1 RUSTFLAGS='-C target-cpu=native' cargo +1.97.1 b
 ## Bench changes
 
 `bench-changes/` measures the proofs with and without the two changes
-behind the 109 s Keystone run, which are on the bench branches only:
-valargroup/halo2 `adam/hinoki-lowmem` at `2151c8f1` (each XOR-rotated BLAKE
-word named as a derived wire) and valargroup/orchard
-`adam/hinoki-lowmem-bench` at `1702557f` (the binding statement at 2^14
-rows). Here they
-are environment switches on this branch's code, so baseline and changed
-come from one binary. Results for 2026-12-19 are in
-`../data/bench-changes.md`, with the raw output in `../data/bench-changes/`.
+behind the 109 s Keystone run: valargroup/halo2 PR 4 (each XOR-rotated
+BLAKE word named as one wire) and valargroup/orchard PR 26 (the binding
+statement at 2^14 rows). Here they are environment switches on this
+branch's code, so baseline and changed come from one binary. Results are
+in `../data/bench-changes.md`, with the raw output in
+`../data/bench-changes/`.
 
 - `halo2-switch.patch` applies to zcash/halo2 at `0534936622`. With
-  `EXP_DERIVE` set, the BLAKE mix names each XOR-rotated word as a derived
-  wire.
+  `EXP_DERIVE` set, the BLAKE mix runs PR 4's version at `543395c4`.
 - `switches.patch` applies last on the `note.patch` stack, after
   `measure.patch`. `EXP_ROWS=14` sets the binding circuit's `k` and the
   device profile's `row_log`, and `EXP_PROFILE` proves the binding under the

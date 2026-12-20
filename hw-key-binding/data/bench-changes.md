@@ -1,15 +1,15 @@
 # Mac figures with the two bench changes
 
-Measured 2026-12-19 on the Mac Studio (Apple M3 Ultra, 96 GiB, macOS 27.2.1), one thread per process, Rust 1.97.1, `-C target-cpu=native`. Orchard at `adam/hw-key-binding` `65c422bd`, with halo2 at `0534936622`. Other jobs shared the machine, at load averages of 5 to 7.
+Measured on the Mac Studio (Apple M3 Ultra, 96 GiB, macOS 27.2.1), one thread per process, Rust 1.97.1, `-C target-cpu=native`, with halo2 at `0534936622`. Times are from 2026-12-19, with Orchard at `adam/hw-key-binding` `65c422bd` and load averages of 5 to 7. Heap and stage figures are from 2026-12-20, with Orchard at `6b918c9e`.
 
-The two changes are the ones behind the 109 s Keystone run. They are on the bench branches only.
+The two changes are the ones behind the 109 s Keystone run. They are in valargroup/halo2 PR 4 and valargroup/orchard PR 26.
 
-- **Gadget change** (valargroup/halo2 `2151c8f1`). The BLAKE mix names each XOR-rotated word as a derived wire. It's in the shared gadget, so it changes the JoinSplit's key too.
-- **Row change** (valargroup/orchard `1702557f`). The binding circuit's `k` and the device profile's `row_log` are 14 in place of 16.
+- **Gadget change** (valargroup/halo2 PR 4, `543395c4`). The BLAKE mix names each XOR-rotated word as one wire. It's in the shared gadget, so it changes the JoinSplit's key too.
+- **Row change** (valargroup/orchard PR 26). The binding circuit's `k` and the device profile's `row_log` are 14 in place of 16.
 
 Here both are environment switches on this branch's code (`EXP_DERIVE` and `EXP_ROWS=14`), so baseline and changed come from one binary. "Changed" means the gadget change for a JoinSplit and both changes for the binding proof. The patches, the script and the build steps are in `../probe/bench-changes/` and `../probe/README.md`. The raw output is in `bench-changes/`.
 
-The raw output was recorded from a scratch tree before the patches were cut. A second run, built from the patches as committed, gave the same slots and layouts, heap figures within 800 bytes, the same stage peaks, and median times within 2.5%.
+The times (`bench-changes/time.txt`) were measured with PR 4's first version, valargroup/halo2 `2151c8f1`, which this folder's earlier `halo2-switch.patch` switched in. The heap and stage figures (`heap.txt`, `stages-*.txt`) come from the committed `halo2-switch.patch`, which switches in PR 4's final version. Both versions give the same slots and layouts. In a timing run alongside the heap figures (`time-pr4.txt`), the final version's changed-to-baseline ratios match the first version's within one point for verify on every row, and within about one point for prove on all rows but the setup spend (3 points) and the binding proof under the Recovery profile (5 points, whose samples range widely on both days). That run's load averages were 12 to 13, so its absolute times run 5% to 14% above the table's and aren't used.
 
 ## Time and proof size
 
@@ -36,16 +36,16 @@ MB (10^6 bytes), baseline → changed, from the counting allocator in `measure.p
 
 | Proof | Key live | Prove extra peak | Verify extra peak | Compile peak |
 |---|---|---|---|---|
-| Today's JoinSplit 2×2 | 118.2 → 83.2 | 60.7 → 62.6 | 32.5 → 45.9 | 622.2 → 587.1 |
-| Key in the note, signed spend | 133.9 → 84.6 | 62.1 → 63.3 | 33.0 → 46.5 | 640.5 → 591.2 |
-| Key in the note, setup spend | 155.7 → 95.1 | 62.1 → 63.3 | 33.0 → 46.5 | 662.3 → 601.8 |
-| Binding, Recovery profile | 21.4 → 10.1 | 14.0 → 14.0 | 7.9 → 7.9 | 399.9 → 104.0 |
-| Binding, device profile | 21.4 → 10.1 | 12.5 → 9.0 | 7.9 → 6.4 | 399.9 → 104.0 |
-| Binding, device profile, gadget change only | 10.5 | 12.5 | 7.9 | 389.0 |
+| Today's JoinSplit 2×2 | 118.2 → 80.6 | 60.7 → 60.7 | 32.5 → 42.5 | 622.2 → 584.6 |
+| Key in the note, signed spend | 133.9 → 82.3 | 62.1 → 62.1 | 33.0 → 43.4 | 640.5 → 588.9 |
+| Key in the note, setup spend | 155.7 → 92.4 | 62.1 → 62.1 | 33.0 → 43.4 | 662.3 → 599.0 |
+| Binding, Recovery profile | 21.4 → 9.8 | 14.0 → 14.0 | 7.9 → 7.9 | 399.9 → 103.7 |
+| Binding, device profile | 21.4 → 9.8 | 12.5 → 9.0 | 7.9 → 6.0 | 399.9 → 103.7 |
+| Binding, device profile, gadget change only | 10.2 | 12.5 | 7.9 | 388.6 |
 
 - Key live is what stays allocated after compiling. A setup spend's includes the binding key.
 - The extra peaks are measured from the live heap just before the call, with the key loaded.
-- A JoinSplit verification's extra peak rises by 13.5 MB with the gadget change. Key plus that peak still falls, from 150.7 MB to 129.1 MB for today's JoinSplit.
+- A JoinSplit verification's extra peak rises by 10.1 MB with the gadget change. Key plus that peak still falls, from 150.7 MB to 123.2 MB for today's JoinSplit.
 
 ## Tal's prover by stage
 
@@ -53,8 +53,8 @@ Peak heap over one proof in MB, from the stage probe (`bench-changes/stages-*.tx
 
 | Proof | Baseline | Changed |
 |---|---|---|
-| Binding, Recovery profile | 35.85 | 24.52 |
-| Binding, device profile | 34.27 | 19.51 |
-| Today's JoinSplit | 179.33 | 146.17 |
+| Binding, Recovery profile | 35.85 | 24.19 |
+| Binding, device profile | 34.27 | 19.19 |
+| Today's JoinSplit | 179.33 | 141.77 |
 
-The binding key's BLAKE2b wiring (the `binary` parts) goes from 19.06 MB to 8.14 MB. `binary wire_offsets` (11.91 MB) and `binary wide_spans` (0.46 MB) are gone, and `binary derived` grows from 1.13 MB to 2.57 MB.
+The binding key's BLAKE2b wiring (the `binary` parts) goes from 19.06 MB to 7.81 MB. `binary wire_offsets` (11.91 MB) and `binary wide_spans` (0.46 MB) are gone, and `binary derived` grows from 1.13 MB to 2.24 MB.

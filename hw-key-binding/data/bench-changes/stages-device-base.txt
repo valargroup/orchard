@@ -45,12 +45,12 @@ binding: proof 0
     bits: chunked sumcheck                             live   23.96 MB  peak since last   30.26 MB  clmul64          0  f128prod         0  f128red         0  mul64   3755832
   fp64 bit sumcheck                                    live   22.69 MB  peak since last   23.96 MB  clmul64          0  f128prod         0  f128red         0  mul64       630
     opening: start                                     live   24.79 MB  peak since last   25.84 MB  clmul64          0  f128prod         0  f128red         0  mul64    262264
-    opening: BitZ reduction (folds, fingerprints, GKR) live   27.31 MB  peak since last   33.05 MB  clmul64   34080820  f128prod   7437040  f128red   5854386  mul64       192
+    opening: BitZ reduction (folds, fingerprints, GKR) live   27.31 MB  peak since last   33.05 MB  clmul64   34080995  f128prod   7437075  f128red   5854421  mul64       192
     opening: masked binary claim                       live   31.53 MB  peak since last   34.15 MB  clmul64    3383259  f128prod    704535  f128red    634827  mul64         0
     opening: ring switch                               live   25.31 MB  peak since last   34.27 MB  clmul64    4758752  f128prod   1135458  f128red    676189  mul64         0
-    opening: BEEP proof                                live   25.26 MB  peak since last   26.38 MB  clmul64    3341702  f128prod    832350  f128red    417974  mul64         0
+    opening: BEEP proof                                live   25.26 MB  peak since last   26.38 MB  clmul64    3336453  f128prod    833553  f128red    413545  mul64         0
   fp64 opening                                         live   25.25 MB  peak since last   25.30 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
-  proof done (59470 bytes)                             live   21.82 MB  peak since last   25.25 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
+  proof done (60654 bytes)                             live   21.82 MB  peak since last   25.25 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
 binding: proof 1
   fp64 synthesis start                                 live   21.82 MB  peak since last   21.82 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
   fp64 synthesis                                       live   22.32 MB  peak since last   22.54 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
@@ -64,12 +64,12 @@ binding: proof 1
     bits: chunked sumcheck                             live   24.36 MB  peak since last   30.65 MB  clmul64          0  f128prod         0  f128red         0  mul64   3755832
   fp64 bit sumcheck                                    live   23.09 MB  peak since last   24.36 MB  clmul64          0  f128prod         0  f128red         0  mul64       630
     opening: start                                     live   25.19 MB  peak since last   26.23 MB  clmul64          0  f128prod         0  f128red         0  mul64    262264
-    opening: BitZ reduction (folds, fingerprints, GKR) live   27.31 MB  peak since last   33.05 MB  clmul64   33958050  f128prod   7412486  f128red   5829832  mul64       192
+    opening: BitZ reduction (folds, fingerprints, GKR) live   27.31 MB  peak since last   33.05 MB  clmul64   33957535  f128prod   7412383  f128red   5829729  mul64       192
     opening: masked binary claim                       live   31.53 MB  peak since last   34.15 MB  clmul64    3383259  f128prod    704535  f128red    634827  mul64         0
     opening: ring switch                               live   25.31 MB  peak since last   34.27 MB  clmul64    4595552  f128prod   1102818  f128red    643549  mul64         0
-    opening: BEEP proof                                live   25.26 MB  peak since last   26.38 MB  clmul64    3342268  f128prod    832668  f128red    417780  mul64         0
+    opening: BEEP proof                                live   25.26 MB  peak since last   26.38 MB  clmul64    3357860  f128prod    833124  f128red    424892  mul64         0
   fp64 opening                                         live   25.25 MB  peak since last   25.30 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
-  proof done (60302 bytes)                             live   21.82 MB  peak since last   25.25 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
+  proof done (60750 bytes)                             live   21.82 MB  peak since last   25.25 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
 recovery: build
   start                                                live    0.44 MB  peak since last   21.82 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
   key assemble                                         live  491.96 MB  peak since last  622.57 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
@@ -92,12 +92,12 @@ recovery: proof 0
     bits: chunked sumcheck                             live  144.29 MB  peak since last  150.09 MB  clmul64          0  f128prod         0  f128red         0  mul64  13066888
   fp64 bit sumcheck                                    live  131.12 MB  peak since last  144.29 MB  clmul64          0  f128prod         0  f128red         0  mul64       678
     opening: start                                     live  133.22 MB  peak since last  134.27 MB  clmul64          0  f128prod         0  f128red         0  mul64    262648
-    opening: BitZ reduction (folds, fingerprints, GKR) live  136.40 MB  peak since last  171.14 MB  clmul64  112664238  f128prod  25452082  f128red  18119180  mul64       528
+    opening: BitZ reduction (folds, fingerprints, GKR) live  136.40 MB  peak since last  171.14 MB  clmul64  112663928  f128prod  25452020  f128red  18119118  mul64       528
     opening: masked binary claim                       live  158.47 MB  peak since last  179.33 MB  clmul64   28072892  f128prod   5847976  f128red   5264482  mul64         0
     opening: ring switch                               live  134.19 MB  peak since last  163.57 MB  clmul64   14932580  f128prod   3641762  f128red   2003647  mul64         0
-    opening: BEEP proof                                live  133.30 MB  peak since last  139.95 MB  clmul64   19300628  f128prod   4540208  f128red   2834626  mul64         0
+    opening: BEEP proof                                live  133.30 MB  peak since last  139.95 MB  clmul64   19276399  f128prod   4563215  f128red   2788001  mul64         0
   fp64 opening                                         live  133.29 MB  peak since last  133.34 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
-  proof done (62862 bytes)                             live  118.60 MB  peak since last  133.29 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
+  proof done (62958 bytes)                             live  118.60 MB  peak since last  133.29 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
 recovery: proof 1
   fp64 synthesis start                                 live  118.63 MB  peak since last  118.63 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
   fp64 synthesis                                       live  123.07 MB  peak since last  123.73 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
@@ -111,10 +111,10 @@ recovery: proof 1
     bits: chunked sumcheck                             live  144.29 MB  peak since last  150.09 MB  clmul64          0  f128prod         0  f128red         0  mul64  13066888
   fp64 bit sumcheck                                    live  131.12 MB  peak since last  144.29 MB  clmul64          0  f128prod         0  f128red         0  mul64       678
     opening: start                                     live  133.22 MB  peak since last  134.27 MB  clmul64          0  f128prod         0  f128red         0  mul64    262648
-    opening: BitZ reduction (folds, fingerprints, GKR) live  136.40 MB  peak since last  171.14 MB  clmul64  112661268  f128prod  25451488  f128red  18118586  mul64       528
+    opening: BitZ reduction (folds, fingerprints, GKR) live  136.40 MB  peak since last  171.14 MB  clmul64  112660323  f128prod  25451299  f128red  18118397  mul64       528
     opening: masked binary claim                       live  158.47 MB  peak since last  179.33 MB  clmul64   28072892  f128prod   5847976  f128red   5264482  mul64         0
     opening: ring switch                               live  134.19 MB  peak since last  163.57 MB  clmul64   14932580  f128prod   3641762  f128red   2003647  mul64         0
-    opening: BEEP proof                                live  133.30 MB  peak since last  139.95 MB  clmul64   19356090  f128prod   4578334  f128red   2805168  mul64         0
+    opening: BEEP proof                                live  133.30 MB  peak since last  139.95 MB  clmul64   19160907  f128prod   4484411  f128red   2848461  mul64         0
   fp64 opening                                         live  133.29 MB  peak since last  133.34 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
-  proof done (63278 bytes)                             live  118.60 MB  peak since last  133.29 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
+  proof done (62414 bytes)                             live  118.60 MB  peak since last  133.29 MB  clmul64          0  f128prod         0  f128red         0  mul64         0
 exit=0

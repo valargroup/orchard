@@ -1,0 +1,470 @@
+start 2026-12-20 15:38:05 load 6.48 8.45 8.19
+## today base r1 load 6.48 8.45 8.19
+today base r1 | keystone Plain: binary slots 1301396
+today base r1 | today layout packed_words=32768 columns=44/64 compile_ms=7310
+today base r1 | today sample 0 prove_ms=370.672 verify_ms=83.346 bytes=63246
+today base r1 | today sample 1 prove_ms=349.013 verify_ms=83.695 bytes=63054
+today base r1 | today sample 2 prove_ms=342.837 verify_ms=84.055 bytes=63118
+today base r1 | today sample 3 prove_ms=395.916 verify_ms=83.752 bytes=62798
+today base r1 | today sample 4 prove_ms=371.746 verify_ms=83.535 bytes=63310
+today base r1 | today sample 5 prove_ms=354.864 verify_ms=82.110 bytes=63310
+today base r1 | today sample 6 prove_ms=364.911 verify_ms=83.740 bytes=62478
+today base r1 | today sample 7 prove_ms=362.615 verify_ms=82.797 bytes=62158
+today base r1 | today sample 8 prove_ms=371.232 verify_ms=84.333 bytes=63022
+today base r1 | today sample 9 prove_ms=361.832 verify_ms=84.435 bytes=62350
+today base r1 | today summary prove_ms median=363.8 min=342.8 max=395.9 verify_ms median=83.7 min=82.1 max=84.4 proof_bytes median=63038
+## today changed r1 load 6.26 8.34 8.16
+today changed r1 | keystone Plain: binary slots 1301396
+today changed r1 | today layout packed_words=32768 columns=44/64 compile_ms=5107
+today changed r1 | today sample 0 prove_ms=319.086 verify_ms=58.736 bytes=63246
+today changed r1 | today sample 1 prove_ms=318.210 verify_ms=57.297 bytes=62670
+today changed r1 | today sample 2 prove_ms=315.756 verify_ms=58.569 bytes=62862
+today changed r1 | today sample 3 prove_ms=308.511 verify_ms=57.746 bytes=62990
+today changed r1 | today sample 4 prove_ms=308.157 verify_ms=59.487 bytes=62574
+today changed r1 | today sample 5 prove_ms=325.994 verify_ms=58.055 bytes=63246
+today changed r1 | today sample 6 prove_ms=319.323 verify_ms=56.802 bytes=63086
+today changed r1 | today sample 7 prove_ms=305.401 verify_ms=58.246 bytes=62862
+today changed r1 | today sample 8 prove_ms=303.105 verify_ms=57.505 bytes=62766
+today changed r1 | today sample 9 prove_ms=329.145 verify_ms=55.300 bytes=63214
+today changed r1 | today summary prove_ms median=317.0 min=303.1 max=329.1 verify_ms median=57.9 min=55.3 max=59.5 proof_bytes median=62926
+## note-signed base r1 load 5.83 8.18 8.10
+note-signed base r1 | keystone Note: binary slots 1316503
+note-signed base r1 | note layout packed_words=32768 columns=43/64 compile_ms=6850
+note-signed base r1 | note sample 0 prove_ms=388.271 verify_ms=83.699 bytes=62138
+note-signed base r1 | note sample 1 prove_ms=354.553 verify_ms=85.329 bytes=63034
+note-signed base r1 | note sample 2 prove_ms=368.992 verify_ms=82.626 bytes=62554
+note-signed base r1 | note sample 3 prove_ms=368.125 verify_ms=86.593 bytes=63002
+note-signed base r1 | note sample 4 prove_ms=385.397 verify_ms=84.285 bytes=62874
+note-signed base r1 | note sample 5 prove_ms=349.611 verify_ms=82.839 bytes=63290
+note-signed base r1 | note sample 6 prove_ms=360.740 verify_ms=82.854 bytes=62714
+note-signed base r1 | note sample 7 prove_ms=360.776 verify_ms=82.897 bytes=62586
+note-signed base r1 | note sample 8 prove_ms=355.419 verify_ms=82.509 bytes=63002
+note-signed base r1 | note sample 9 prove_ms=358.817 verify_ms=83.696 bytes=62330
+note-signed base r1 | note summary prove_ms median=360.8 min=349.6 max=388.3 verify_ms median=83.3 min=82.5 max=86.6 proof_bytes median=62794
+## note-signed changed r1 load 8.31 8.60 8.25
+note-signed changed r1 | keystone Note: binary slots 1316503
+note-signed changed r1 | note layout packed_words=32768 columns=43/64 compile_ms=4900
+note-signed changed r1 | note sample 0 prove_ms=333.181 verify_ms=56.563 bytes=62842
+note-signed changed r1 | note sample 1 prove_ms=295.737 verify_ms=56.444 bytes=63162
+note-signed changed r1 | note sample 2 prove_ms=300.291 verify_ms=56.476 bytes=62522
+note-signed changed r1 | note sample 3 prove_ms=301.504 verify_ms=55.761 bytes=62938
+note-signed changed r1 | note sample 4 prove_ms=308.200 verify_ms=55.786 bytes=63194
+note-signed changed r1 | note sample 5 prove_ms=297.438 verify_ms=54.940 bytes=62298
+note-signed changed r1 | note sample 6 prove_ms=292.269 verify_ms=56.705 bytes=63066
+note-signed changed r1 | note sample 7 prove_ms=320.912 verify_ms=56.295 bytes=63130
+note-signed changed r1 | note sample 8 prove_ms=297.812 verify_ms=57.004 bytes=62810
+note-signed changed r1 | note sample 9 prove_ms=318.675 verify_ms=56.162 bytes=62778
+note-signed changed r1 | note summary prove_ms median=300.9 min=292.3 max=333.2 verify_ms median=56.4 min=54.9 max=57.0 proof_bytes median=62890
+## note-setup base r1 load 9.67 8.89 8.36
+note-setup base r1 | binding: binary slots 163325
+note-setup base r1 | keystone Note: binary slots 1316503
+note-setup base r1 | note layout packed_words=32768 columns=43/64 compile_ms=10269
+note-setup base r1 | note sample 0 prove_ms=344.790 verify_ms=82.199 bytes=63194
+note-setup base r1 | note sample 1 prove_ms=367.850 verify_ms=82.884 bytes=62778
+note-setup base r1 | note sample 2 prove_ms=368.991 verify_ms=82.643 bytes=62330
+note-setup base r1 | note sample 3 prove_ms=356.364 verify_ms=85.693 bytes=63226
+note-setup base r1 | note sample 4 prove_ms=367.327 verify_ms=83.253 bytes=63226
+note-setup base r1 | note sample 5 prove_ms=365.450 verify_ms=83.017 bytes=62874
+note-setup base r1 | note sample 6 prove_ms=372.459 verify_ms=83.368 bytes=61914
+note-setup base r1 | note sample 7 prove_ms=361.901 verify_ms=82.291 bytes=62778
+note-setup base r1 | note sample 8 prove_ms=353.880 verify_ms=83.302 bytes=63034
+note-setup base r1 | note sample 9 prove_ms=359.281 verify_ms=83.554 bytes=63226
+note-setup base r1 | note summary prove_ms median=363.7 min=344.8 max=372.5 verify_ms median=83.1 min=82.2 max=85.7 proof_bytes median=62954
+## note-setup changed r1 load 11.98 9.43 8.56
+note-setup changed r1 | binding: binary slots 163325
+note-setup changed r1 | keystone Note: binary slots 1316503
+note-setup changed r1 | note layout packed_words=32768 columns=43/64 compile_ms=5855
+note-setup changed r1 | note sample 0 prove_ms=315.554 verify_ms=55.704 bytes=62682
+note-setup changed r1 | note sample 1 prove_ms=297.776 verify_ms=56.425 bytes=63066
+note-setup changed r1 | note sample 2 prove_ms=296.642 verify_ms=56.654 bytes=63258
+note-setup changed r1 | note sample 3 prove_ms=338.182 verify_ms=56.683 bytes=62554
+note-setup changed r1 | note sample 4 prove_ms=298.348 verify_ms=56.726 bytes=63130
+note-setup changed r1 | note sample 5 prove_ms=297.507 verify_ms=56.638 bytes=63194
+note-setup changed r1 | note sample 6 prove_ms=305.441 verify_ms=56.396 bytes=62906
+note-setup changed r1 | note sample 7 prove_ms=332.812 verify_ms=57.112 bytes=62938
+note-setup changed r1 | note sample 8 prove_ms=299.002 verify_ms=56.448 bytes=62810
+note-setup changed r1 | note sample 9 prove_ms=293.519 verify_ms=55.224 bytes=63098
+note-setup changed r1 | note summary prove_ms median=298.7 min=293.5 max=338.2 verify_ms median=56.5 min=55.2 max=57.1 proof_bytes median=63002
+## binding-stock base r1 load 11.87 9.50 8.59
+binding-stock base r1 | binding: binary slots 163325
+binding-stock base r1 | binding layout packed_words=8192 columns=4/16 compile_ms=3392
+binding-stock base r1 | binding sample 0 prove_ms=90.802 verify_ms=14.937 bytes=52190
+binding-stock base r1 | binding sample 1 prove_ms=89.323 verify_ms=15.261 bytes=51998
+binding-stock base r1 | binding sample 2 prove_ms=113.957 verify_ms=15.548 bytes=51678
+binding-stock base r1 | binding sample 3 prove_ms=82.805 verify_ms=15.392 bytes=52350
+binding-stock base r1 | binding sample 4 prove_ms=88.100 verify_ms=15.311 bytes=52222
+binding-stock base r1 | binding sample 5 prove_ms=100.437 verify_ms=15.443 bytes=52158
+binding-stock base r1 | binding sample 6 prove_ms=98.704 verify_ms=15.112 bytes=51902
+binding-stock base r1 | binding sample 7 prove_ms=95.964 verify_ms=15.239 bytes=52670
+binding-stock base r1 | binding sample 8 prove_ms=87.083 verify_ms=14.950 bytes=52190
+binding-stock base r1 | binding sample 9 prove_ms=91.229 verify_ms=15.316 bytes=51614
+binding-stock base r1 | binding summary prove_ms median=91.0 min=82.8 max=114.0 verify_ms median=15.3 min=14.9 max=15.5 proof_bytes median=52174
+## binding-stock changed r1 load 11.87 9.50 8.59
+binding-stock changed r1 | binding: binary slots 163325
+binding-stock changed r1 | binding layout packed_words=8192 columns=4/16 compile_ms=870
+binding-stock changed r1 | binding sample 0 prove_ms=81.658 verify_ms=10.531 bytes=52542
+binding-stock changed r1 | binding sample 1 prove_ms=92.350 verify_ms=10.423 bytes=52574
+binding-stock changed r1 | binding sample 2 prove_ms=93.538 verify_ms=10.389 bytes=51742
+binding-stock changed r1 | binding sample 3 prove_ms=89.049 verify_ms=10.821 bytes=52222
+binding-stock changed r1 | binding sample 4 prove_ms=79.430 verify_ms=10.416 bytes=52190
+binding-stock changed r1 | binding sample 5 prove_ms=85.442 verify_ms=10.631 bytes=52574
+binding-stock changed r1 | binding sample 6 prove_ms=85.791 verify_ms=10.738 bytes=51358
+binding-stock changed r1 | binding sample 7 prove_ms=102.898 verify_ms=10.667 bytes=51806
+binding-stock changed r1 | binding sample 8 prove_ms=106.479 verify_ms=10.431 bytes=51806
+binding-stock changed r1 | binding sample 9 prove_ms=94.243 verify_ms=10.581 bytes=52350
+binding-stock changed r1 | binding summary prove_ms median=90.7 min=79.4 max=106.5 verify_ms median=10.6 min=10.4 max=10.8 proof_bytes median=52206
+## binding-device base r1 load 12.52 9.67 8.66
+binding-device base r1 | binding: binary slots 163325
+binding-device base r1 | binding layout packed_words=8192 columns=4/16 compile_ms=3429
+binding-device base r1 | binding sample 0 prove_ms=67.008 verify_ms=14.679 bytes=60110
+binding-device base r1 | binding sample 1 prove_ms=66.072 verify_ms=14.971 bytes=60526
+binding-device base r1 | binding sample 2 prove_ms=65.996 verify_ms=15.411 bytes=60014
+binding-device base r1 | binding sample 3 prove_ms=64.828 verify_ms=15.710 bytes=60238
+binding-device base r1 | binding sample 4 prove_ms=64.262 verify_ms=14.841 bytes=59438
+binding-device base r1 | binding sample 5 prove_ms=65.225 verify_ms=15.561 bytes=60366
+binding-device base r1 | binding sample 6 prove_ms=66.552 verify_ms=15.060 bytes=60782
+binding-device base r1 | binding sample 7 prove_ms=66.245 verify_ms=15.274 bytes=59438
+binding-device base r1 | binding sample 8 prove_ms=72.623 verify_ms=15.801 bytes=60334
+binding-device base r1 | binding sample 9 prove_ms=67.150 verify_ms=15.343 bytes=59758
+binding-device base r1 | binding summary prove_ms median=66.2 min=64.3 max=72.6 verify_ms median=15.3 min=14.7 max=15.8 proof_bytes median=60174
+## binding-device derive r1 load 13.36 9.89 8.74
+binding-device derive r1 | binding: binary slots 163325
+binding-device derive r1 | binding layout packed_words=8192 columns=4/16 compile_ms=3171
+binding-device derive r1 | binding sample 0 prove_ms=57.285 verify_ms=10.624 bytes=60654
+binding-device derive r1 | binding sample 1 prove_ms=57.552 verify_ms=10.515 bytes=60334
+binding-device derive r1 | binding sample 2 prove_ms=56.739 verify_ms=10.627 bytes=60494
+binding-device derive r1 | binding sample 3 prove_ms=58.231 verify_ms=10.458 bytes=60270
+binding-device derive r1 | binding sample 4 prove_ms=57.043 verify_ms=10.501 bytes=59310
+binding-device derive r1 | binding sample 5 prove_ms=58.027 verify_ms=10.640 bytes=60590
+binding-device derive r1 | binding sample 6 prove_ms=58.171 verify_ms=10.294 bytes=59726
+binding-device derive r1 | binding sample 7 prove_ms=58.121 verify_ms=10.681 bytes=60430
+binding-device derive r1 | binding sample 8 prove_ms=57.886 verify_ms=10.572 bytes=60270
+binding-device derive r1 | binding sample 9 prove_ms=57.438 verify_ms=10.355 bytes=59790
+binding-device derive r1 | binding summary prove_ms median=57.7 min=56.7 max=58.2 verify_ms median=10.5 min=10.3 max=10.7 proof_bytes median=60302
+## binding-device changed r1 load 13.57 9.99 8.79
+binding-device changed r1 | binding: binary slots 163325
+binding-device changed r1 | binding layout packed_words=8192 columns=16/64 compile_ms=876
+binding-device changed r1 | binding sample 0 prove_ms=48.178 verify_ms=8.809 bytes=59574
+binding-device changed r1 | binding sample 1 prove_ms=47.592 verify_ms=8.846 bytes=59798
+binding-device changed r1 | binding sample 2 prove_ms=46.572 verify_ms=9.035 bytes=59574
+binding-device changed r1 | binding sample 3 prove_ms=44.870 verify_ms=8.974 bytes=59286
+binding-device changed r1 | binding sample 4 prove_ms=46.627 verify_ms=9.159 bytes=59638
+binding-device changed r1 | binding sample 5 prove_ms=45.708 verify_ms=8.794 bytes=59254
+binding-device changed r1 | binding sample 6 prove_ms=45.898 verify_ms=9.139 bytes=58838
+binding-device changed r1 | binding sample 7 prove_ms=46.536 verify_ms=8.928 bytes=59734
+binding-device changed r1 | binding sample 8 prove_ms=47.119 verify_ms=8.745 bytes=58902
+binding-device changed r1 | binding sample 9 prove_ms=47.176 verify_ms=8.990 bytes=59542
+binding-device changed r1 | binding summary prove_ms median=46.6 min=44.9 max=48.2 verify_ms median=9.0 min=8.7 max=9.2 proof_bytes median=59558
+## today base r2 load 13.57 9.99 8.79
+today base r2 | keystone Plain: binary slots 1301396
+today base r2 | today layout packed_words=32768 columns=44/64 compile_ms=6688
+today base r2 | today sample 0 prove_ms=359.045 verify_ms=80.008 bytes=63086
+today base r2 | today sample 1 prove_ms=351.332 verify_ms=79.824 bytes=62798
+today base r2 | today sample 2 prove_ms=343.929 verify_ms=78.104 bytes=63246
+today base r2 | today sample 3 prove_ms=352.299 verify_ms=78.862 bytes=62702
+today base r2 | today sample 4 prove_ms=346.509 verify_ms=79.409 bytes=63246
+today base r2 | today sample 5 prove_ms=358.011 verify_ms=78.552 bytes=63086
+today base r2 | today sample 6 prove_ms=369.818 verify_ms=78.343 bytes=63022
+today base r2 | today sample 7 prove_ms=341.135 verify_ms=79.214 bytes=63054
+today base r2 | today sample 8 prove_ms=373.818 verify_ms=80.405 bytes=62926
+today base r2 | today sample 9 prove_ms=337.643 verify_ms=79.744 bytes=62894
+today base r2 | today summary prove_ms median=351.8 min=337.6 max=373.8 verify_ms median=79.3 min=78.1 max=80.4 proof_bytes median=63038
+## today changed r2 load 13.36 10.06 8.82
+today changed r2 | keystone Plain: binary slots 1301396
+today changed r2 | today layout packed_words=32768 columns=44/64 compile_ms=4887
+today changed r2 | today sample 0 prove_ms=306.733 verify_ms=56.751 bytes=63022
+today changed r2 | today sample 1 prove_ms=304.795 verify_ms=56.228 bytes=63182
+today changed r2 | today sample 2 prove_ms=312.378 verify_ms=56.419 bytes=62702
+today changed r2 | today sample 3 prove_ms=292.531 verify_ms=55.841 bytes=62734
+today changed r2 | today sample 4 prove_ms=300.783 verify_ms=56.288 bytes=63246
+today changed r2 | today sample 5 prove_ms=303.124 verify_ms=55.820 bytes=62702
+today changed r2 | today sample 6 prove_ms=313.698 verify_ms=56.297 bytes=62638
+today changed r2 | today sample 7 prove_ms=310.212 verify_ms=55.909 bytes=63150
+today changed r2 | today sample 8 prove_ms=303.244 verify_ms=55.361 bytes=63150
+today changed r2 | today sample 9 prove_ms=333.013 verify_ms=55.131 bytes=63054
+today changed r2 | today summary prove_ms median=305.8 min=292.5 max=333.0 verify_ms median=56.1 min=55.1 max=56.8 proof_bytes median=63038
+## note-signed base r2 load 13.19 10.13 8.86
+note-signed base r2 | keystone Note: binary slots 1316503
+note-signed base r2 | note layout packed_words=32768 columns=43/64 compile_ms=6663
+note-signed base r2 | note sample 0 prove_ms=357.023 verify_ms=83.416 bytes=62554
+note-signed base r2 | note sample 1 prove_ms=376.023 verify_ms=81.633 bytes=62522
+note-signed base r2 | note sample 2 prove_ms=351.798 verify_ms=81.643 bytes=63002
+note-signed base r2 | note sample 3 prove_ms=354.298 verify_ms=83.405 bytes=62522
+note-signed base r2 | note sample 4 prove_ms=393.872 verify_ms=83.229 bytes=63418
+note-signed base r2 | note sample 5 prove_ms=355.771 verify_ms=83.368 bytes=63162
+note-signed base r2 | note sample 6 prove_ms=353.382 verify_ms=82.984 bytes=62874
+note-signed base r2 | note sample 7 prove_ms=351.365 verify_ms=85.056 bytes=62874
+note-signed base r2 | note sample 8 prove_ms=357.204 verify_ms=83.068 bytes=63226
+note-signed base r2 | note sample 9 prove_ms=351.371 verify_ms=83.402 bytes=63034
+note-signed base r2 | note summary prove_ms median=355.0 min=351.4 max=393.9 verify_ms median=83.3 min=81.6 max=85.1 proof_bytes median=62938
+## note-signed changed r2 load 13.56 10.30 8.94
+note-signed changed r2 | keystone Note: binary slots 1316503
+note-signed changed r2 | note layout packed_words=32768 columns=43/64 compile_ms=4843
+note-signed changed r2 | note sample 0 prove_ms=309.168 verify_ms=56.056 bytes=63194
+note-signed changed r2 | note sample 1 prove_ms=315.594 verify_ms=56.360 bytes=62490
+note-signed changed r2 | note sample 2 prove_ms=287.996 verify_ms=56.411 bytes=62682
+note-signed changed r2 | note sample 3 prove_ms=306.687 verify_ms=55.939 bytes=63546
+note-signed changed r2 | note sample 4 prove_ms=345.222 verify_ms=56.208 bytes=63514
+note-signed changed r2 | note sample 5 prove_ms=313.502 verify_ms=56.146 bytes=63290
+note-signed changed r2 | note sample 6 prove_ms=311.091 verify_ms=55.746 bytes=62842
+note-signed changed r2 | note sample 7 prove_ms=295.526 verify_ms=57.002 bytes=63226
+note-signed changed r2 | note sample 8 prove_ms=288.762 verify_ms=56.055 bytes=63034
+note-signed changed r2 | note sample 9 prove_ms=301.412 verify_ms=55.747 bytes=62234
+note-signed changed r2 | note summary prove_ms median=307.9 min=288.0 max=345.2 verify_ms median=56.1 min=55.7 max=57.0 proof_bytes median=63114
+## note-setup base r2 load 13.43 10.38 8.98
+note-setup base r2 | binding: binary slots 163325
+note-setup base r2 | keystone Note: binary slots 1316503
+note-setup base r2 | note layout packed_words=32768 columns=43/64 compile_ms=10288
+note-setup base r2 | note sample 0 prove_ms=354.878 verify_ms=82.734 bytes=62650
+note-setup base r2 | note sample 1 prove_ms=375.227 verify_ms=83.011 bytes=62714
+note-setup base r2 | note sample 2 prove_ms=351.168 verify_ms=82.953 bytes=63386
+note-setup base r2 | note sample 3 prove_ms=352.039 verify_ms=80.864 bytes=63130
+note-setup base r2 | note sample 4 prove_ms=363.288 verify_ms=83.174 bytes=62906
+note-setup base r2 | note sample 5 prove_ms=343.879 verify_ms=81.439 bytes=63066
+note-setup base r2 | note sample 6 prove_ms=362.761 verify_ms=82.456 bytes=63546
+note-setup base r2 | note sample 7 prove_ms=364.479 verify_ms=83.153 bytes=62650
+note-setup base r2 | note sample 8 prove_ms=364.464 verify_ms=83.059 bytes=63162
+note-setup base r2 | note sample 9 prove_ms=342.400 verify_ms=83.460 bytes=63322
+note-setup base r2 | note summary prove_ms median=358.8 min=342.4 max=375.2 verify_ms median=83.0 min=80.9 max=83.5 proof_bytes median=63098
+## note-setup changed r2 load 12.85 10.40 9.01
+note-setup changed r2 | binding: binary slots 163325
+note-setup changed r2 | keystone Note: binary slots 1316503
+note-setup changed r2 | note layout packed_words=32768 columns=43/64 compile_ms=5895
+note-setup changed r2 | note sample 0 prove_ms=345.237 verify_ms=56.818 bytes=62650
+note-setup changed r2 | note sample 1 prove_ms=292.437 verify_ms=56.134 bytes=63002
+note-setup changed r2 | note sample 2 prove_ms=290.406 verify_ms=55.930 bytes=63194
+note-setup changed r2 | note sample 3 prove_ms=289.970 verify_ms=56.490 bytes=62362
+note-setup changed r2 | note sample 4 prove_ms=307.530 verify_ms=55.915 bytes=62490
+note-setup changed r2 | note sample 5 prove_ms=309.703 verify_ms=56.297 bytes=62714
+note-setup changed r2 | note sample 6 prove_ms=306.190 verify_ms=56.138 bytes=63130
+note-setup changed r2 | note sample 7 prove_ms=308.582 verify_ms=56.704 bytes=63194
+note-setup changed r2 | note sample 8 prove_ms=308.090 verify_ms=55.928 bytes=63002
+note-setup changed r2 | note sample 9 prove_ms=306.358 verify_ms=55.082 bytes=62842
+note-setup changed r2 | note summary prove_ms median=306.9 min=290.0 max=345.2 verify_ms median=56.1 min=55.1 max=56.8 proof_bytes median=62922
+## binding-stock base r2 load 13.07 10.52 9.07
+binding-stock base r2 | binding: binary slots 163325
+binding-stock base r2 | binding layout packed_words=8192 columns=4/16 compile_ms=3413
+binding-stock base r2 | binding sample 0 prove_ms=90.340 verify_ms=15.424 bytes=52318
+binding-stock base r2 | binding sample 1 prove_ms=86.473 verify_ms=15.283 bytes=51934
+binding-stock base r2 | binding sample 2 prove_ms=87.975 verify_ms=15.597 bytes=52318
+binding-stock base r2 | binding sample 3 prove_ms=96.489 verify_ms=15.168 bytes=52318
+binding-stock base r2 | binding sample 4 prove_ms=87.367 verify_ms=15.787 bytes=52862
+binding-stock base r2 | binding sample 5 prove_ms=86.128 verify_ms=15.438 bytes=52190
+binding-stock base r2 | binding sample 6 prove_ms=85.449 verify_ms=15.118 bytes=51422
+binding-stock base r2 | binding sample 7 prove_ms=83.017 verify_ms=15.271 bytes=52574
+binding-stock base r2 | binding sample 8 prove_ms=93.231 verify_ms=15.570 bytes=52062
+binding-stock base r2 | binding sample 9 prove_ms=89.622 verify_ms=15.296 bytes=51358
+binding-stock base r2 | binding summary prove_ms median=87.7 min=83.0 max=96.5 verify_ms median=15.4 min=15.1 max=15.8 proof_bytes median=52254
+## binding-stock changed r2 load 12.51 10.45 9.05
+binding-stock changed r2 | binding: binary slots 163325
+binding-stock changed r2 | binding layout packed_words=8192 columns=4/16 compile_ms=866
+binding-stock changed r2 | binding sample 0 prove_ms=86.114 verify_ms=10.460 bytes=51742
+binding-stock changed r2 | binding sample 1 prove_ms=79.291 verify_ms=10.373 bytes=52222
+binding-stock changed r2 | binding sample 2 prove_ms=80.753 verify_ms=10.529 bytes=52446
+binding-stock changed r2 | binding sample 3 prove_ms=89.233 verify_ms=10.412 bytes=52062
+binding-stock changed r2 | binding sample 4 prove_ms=77.998 verify_ms=10.668 bytes=52062
+binding-stock changed r2 | binding sample 5 prove_ms=85.790 verify_ms=10.586 bytes=52094
+binding-stock changed r2 | binding sample 6 prove_ms=79.780 verify_ms=10.522 bytes=51998
+binding-stock changed r2 | binding sample 7 prove_ms=90.275 verify_ms=10.802 bytes=52158
+binding-stock changed r2 | binding sample 8 prove_ms=94.009 verify_ms=10.307 bytes=51774
+binding-stock changed r2 | binding sample 9 prove_ms=79.579 verify_ms=10.259 bytes=51838
+binding-stock changed r2 | binding summary prove_ms median=83.3 min=78.0 max=94.0 verify_ms median=10.5 min=10.3 max=10.8 proof_bytes median=52062
+## binding-device base r2 load 12.51 10.45 9.05
+binding-device base r2 | binding: binary slots 163325
+binding-device base r2 | binding layout packed_words=8192 columns=4/16 compile_ms=3466
+binding-device base r2 | binding sample 0 prove_ms=65.076 verify_ms=15.477 bytes=60302
+binding-device base r2 | binding sample 1 prove_ms=64.890 verify_ms=14.989 bytes=59438
+binding-device base r2 | binding sample 2 prove_ms=66.383 verify_ms=15.111 bytes=59950
+binding-device base r2 | binding sample 3 prove_ms=66.455 verify_ms=15.327 bytes=59886
+binding-device base r2 | binding sample 4 prove_ms=65.935 verify_ms=15.528 bytes=59886
+binding-device base r2 | binding sample 5 prove_ms=65.579 verify_ms=15.108 bytes=59598
+binding-device base r2 | binding sample 6 prove_ms=67.790 verify_ms=15.253 bytes=60078
+binding-device base r2 | binding sample 7 prove_ms=66.071 verify_ms=14.909 bytes=60014
+binding-device base r2 | binding sample 8 prove_ms=65.817 verify_ms=15.006 bytes=60334
+binding-device base r2 | binding sample 9 prove_ms=65.392 verify_ms=15.214 bytes=60462
+binding-device base r2 | binding summary prove_ms median=65.9 min=64.9 max=67.8 verify_ms median=15.2 min=14.9 max=15.5 proof_bytes median=59982
+## binding-device derive r2 load 11.99 10.38 9.04
+binding-device derive r2 | binding: binary slots 163325
+binding-device derive r2 | binding layout packed_words=8192 columns=4/16 compile_ms=3155
+binding-device derive r2 | binding sample 0 prove_ms=58.464 verify_ms=10.519 bytes=60430
+binding-device derive r2 | binding sample 1 prove_ms=56.349 verify_ms=10.554 bytes=60206
+binding-device derive r2 | binding sample 2 prove_ms=58.022 verify_ms=10.502 bytes=60270
+binding-device derive r2 | binding sample 3 prove_ms=56.443 verify_ms=10.738 bytes=60014
+binding-device derive r2 | binding sample 4 prove_ms=57.012 verify_ms=10.344 bytes=60302
+binding-device derive r2 | binding sample 5 prove_ms=56.973 verify_ms=10.610 bytes=59822
+binding-device derive r2 | binding sample 6 prove_ms=56.797 verify_ms=10.520 bytes=59982
+binding-device derive r2 | binding sample 7 prove_ms=56.103 verify_ms=10.723 bytes=60174
+binding-device derive r2 | binding sample 8 prove_ms=57.236 verify_ms=10.291 bytes=60302
+binding-device derive r2 | binding sample 9 prove_ms=59.548 verify_ms=10.345 bytes=59630
+binding-device derive r2 | binding summary prove_ms median=57.0 min=56.1 max=59.5 verify_ms median=10.5 min=10.3 max=10.7 proof_bytes median=60190
+## binding-device changed r2 load 13.51 10.72 9.16
+binding-device changed r2 | binding: binary slots 163325
+binding-device changed r2 | binding layout packed_words=8192 columns=16/64 compile_ms=856
+binding-device changed r2 | binding sample 0 prove_ms=45.966 verify_ms=8.823 bytes=59510
+binding-device changed r2 | binding sample 1 prove_ms=48.291 verify_ms=8.850 bytes=59766
+binding-device changed r2 | binding sample 2 prove_ms=45.894 verify_ms=9.012 bytes=59478
+binding-device changed r2 | binding sample 3 prove_ms=47.307 verify_ms=8.659 bytes=59318
+binding-device changed r2 | binding sample 4 prove_ms=45.922 verify_ms=8.915 bytes=59382
+binding-device changed r2 | binding sample 5 prove_ms=47.678 verify_ms=9.030 bytes=60054
+binding-device changed r2 | binding sample 6 prove_ms=46.243 verify_ms=8.952 bytes=59318
+binding-device changed r2 | binding sample 7 prove_ms=47.610 verify_ms=8.983 bytes=59094
+binding-device changed r2 | binding sample 8 prove_ms=46.778 verify_ms=9.052 bytes=59702
+binding-device changed r2 | binding sample 9 prove_ms=45.445 verify_ms=9.986 bytes=60502
+binding-device changed r2 | binding summary prove_ms median=46.5 min=45.4 max=48.3 verify_ms median=9.0 min=8.7 max=10.0 proof_bytes median=59494
+## today base r3 load 13.51 10.72 9.16
+today base r3 | keystone Plain: binary slots 1301396
+today base r3 | today layout packed_words=32768 columns=44/64 compile_ms=6813
+today base r3 | today sample 0 prove_ms=363.601 verify_ms=79.274 bytes=62766
+today base r3 | today sample 1 prove_ms=340.089 verify_ms=79.140 bytes=62926
+today base r3 | today sample 2 prove_ms=345.353 verify_ms=79.626 bytes=62990
+today base r3 | today sample 3 prove_ms=348.706 verify_ms=79.906 bytes=63182
+today base r3 | today sample 4 prove_ms=347.340 verify_ms=79.857 bytes=63438
+today base r3 | today sample 5 prove_ms=349.509 verify_ms=80.332 bytes=62734
+today base r3 | today sample 6 prove_ms=343.306 verify_ms=78.859 bytes=63150
+today base r3 | today sample 7 prove_ms=353.276 verify_ms=79.301 bytes=63406
+today base r3 | today sample 8 prove_ms=338.674 verify_ms=79.281 bytes=63502
+today base r3 | today sample 9 prove_ms=359.815 verify_ms=79.995 bytes=63150
+today base r3 | today summary prove_ms median=348.0 min=338.7 max=363.6 verify_ms median=79.5 min=78.9 max=80.3 proof_bytes median=63150
+## today changed r3 load 12.43 10.63 9.16
+today changed r3 | keystone Plain: binary slots 1301396
+today changed r3 | today layout packed_words=32768 columns=44/64 compile_ms=4867
+today changed r3 | today sample 0 prove_ms=312.673 verify_ms=56.486 bytes=63406
+today changed r3 | today sample 1 prove_ms=289.561 verify_ms=56.349 bytes=62830
+today changed r3 | today sample 2 prove_ms=327.909 verify_ms=56.721 bytes=62862
+today changed r3 | today sample 3 prove_ms=304.910 verify_ms=56.577 bytes=62958
+today changed r3 | today sample 4 prove_ms=293.370 verify_ms=56.098 bytes=62958
+today changed r3 | today sample 5 prove_ms=324.690 verify_ms=56.188 bytes=62958
+today changed r3 | today sample 6 prove_ms=311.891 verify_ms=55.955 bytes=62606
+today changed r3 | today sample 7 prove_ms=309.189 verify_ms=56.342 bytes=62638
+today changed r3 | today sample 8 prove_ms=325.045 verify_ms=56.448 bytes=63182
+today changed r3 | today sample 9 prove_ms=330.984 verify_ms=56.605 bytes=62574
+today changed r3 | today summary prove_ms median=312.3 min=289.6 max=331.0 verify_ms median=56.4 min=56.0 max=56.7 proof_bytes median=62910
+## note-signed base r3 load 12.64 10.70 9.19
+note-signed base r3 | keystone Note: binary slots 1316503
+note-signed base r3 | note layout packed_words=32768 columns=43/64 compile_ms=6773
+note-signed base r3 | note sample 0 prove_ms=350.616 verify_ms=82.621 bytes=63130
+note-signed base r3 | note sample 1 prove_ms=356.448 verify_ms=82.931 bytes=63226
+note-signed base r3 | note sample 2 prove_ms=353.962 verify_ms=82.409 bytes=63162
+note-signed base r3 | note sample 3 prove_ms=353.714 verify_ms=82.451 bytes=63066
+note-signed base r3 | note sample 4 prove_ms=358.459 verify_ms=83.322 bytes=62874
+note-signed base r3 | note sample 5 prove_ms=375.109 verify_ms=81.754 bytes=62778
+note-signed base r3 | note sample 6 prove_ms=363.853 verify_ms=83.542 bytes=63002
+note-signed base r3 | note sample 7 prove_ms=369.011 verify_ms=82.892 bytes=62778
+note-signed base r3 | note sample 8 prove_ms=350.671 verify_ms=83.268 bytes=62970
+note-signed base r3 | note sample 9 prove_ms=364.835 verify_ms=83.234 bytes=63066
+note-signed base r3 | note summary prove_ms median=357.5 min=350.6 max=375.1 verify_ms median=82.9 min=81.8 max=83.5 proof_bytes median=63034
+## note-signed changed r3 load 12.89 10.86 9.28
+note-signed changed r3 | keystone Note: binary slots 1316503
+note-signed changed r3 | note layout packed_words=32768 columns=43/64 compile_ms=4862
+note-signed changed r3 | note sample 0 prove_ms=305.482 verify_ms=57.152 bytes=62074
+note-signed changed r3 | note sample 1 prove_ms=305.766 verify_ms=56.527 bytes=62970
+note-signed changed r3 | note sample 2 prove_ms=311.702 verify_ms=57.225 bytes=62682
+note-signed changed r3 | note sample 3 prove_ms=298.978 verify_ms=57.124 bytes=62970
+note-signed changed r3 | note sample 4 prove_ms=320.239 verify_ms=57.198 bytes=62810
+note-signed changed r3 | note sample 5 prove_ms=314.431 verify_ms=56.896 bytes=62618
+note-signed changed r3 | note sample 6 prove_ms=302.120 verify_ms=57.521 bytes=63034
+note-signed changed r3 | note sample 7 prove_ms=343.657 verify_ms=58.039 bytes=62650
+note-signed changed r3 | note sample 8 prove_ms=317.858 verify_ms=57.208 bytes=63546
+note-signed changed r3 | note sample 9 prove_ms=310.175 verify_ms=57.278 bytes=62874
+note-signed changed r3 | note summary prove_ms median=310.9 min=299.0 max=343.7 verify_ms median=57.2 min=56.5 max=58.0 proof_bytes median=62842
+## note-setup base r3 load 12.57 10.83 9.27
+note-setup base r3 | binding: binary slots 163325
+note-setup base r3 | keystone Note: binary slots 1316503
+note-setup base r3 | note layout packed_words=32768 columns=43/64 compile_ms=10448
+note-setup base r3 | note sample 0 prove_ms=348.249 verify_ms=83.692 bytes=62522
+note-setup base r3 | note sample 1 prove_ms=361.637 verify_ms=82.949 bytes=63034
+note-setup base r3 | note sample 2 prove_ms=360.160 verify_ms=84.323 bytes=63610
+note-setup base r3 | note sample 3 prove_ms=351.031 verify_ms=83.058 bytes=63002
+note-setup base r3 | note sample 4 prove_ms=379.579 verify_ms=82.262 bytes=62938
+note-setup base r3 | note sample 5 prove_ms=363.275 verify_ms=82.397 bytes=62458
+note-setup base r3 | note sample 6 prove_ms=357.828 verify_ms=84.378 bytes=62810
+note-setup base r3 | note sample 7 prove_ms=368.643 verify_ms=81.764 bytes=63322
+note-setup base r3 | note sample 8 prove_ms=356.648 verify_ms=81.596 bytes=62650
+note-setup base r3 | note sample 9 prove_ms=379.818 verify_ms=83.282 bytes=63002
+note-setup base r3 | note summary prove_ms median=360.9 min=348.2 max=379.8 verify_ms median=83.0 min=81.6 max=84.4 proof_bytes median=62970
+## note-setup changed r3 load 12.49 10.92 9.34
+note-setup changed r3 | binding: binary slots 163325
+note-setup changed r3 | keystone Note: binary slots 1316503
+note-setup changed r3 | note layout packed_words=32768 columns=43/64 compile_ms=5827
+note-setup changed r3 | note sample 0 prove_ms=310.863 verify_ms=56.565 bytes=62650
+note-setup changed r3 | note sample 1 prove_ms=298.553 verify_ms=55.844 bytes=63066
+note-setup changed r3 | note sample 2 prove_ms=294.557 verify_ms=55.069 bytes=62618
+note-setup changed r3 | note sample 3 prove_ms=294.283 verify_ms=56.113 bytes=62650
+note-setup changed r3 | note sample 4 prove_ms=293.109 verify_ms=56.451 bytes=62746
+note-setup changed r3 | note sample 5 prove_ms=294.797 verify_ms=55.800 bytes=63002
+note-setup changed r3 | note sample 6 prove_ms=322.070 verify_ms=57.659 bytes=63194
+note-setup changed r3 | note sample 7 prove_ms=292.059 verify_ms=56.349 bytes=62650
+note-setup changed r3 | note sample 8 prove_ms=299.703 verify_ms=56.369 bytes=63098
+note-setup changed r3 | note sample 9 prove_ms=324.488 verify_ms=56.155 bytes=62266
+note-setup changed r3 | note summary prove_ms median=296.7 min=292.1 max=324.5 verify_ms median=56.3 min=55.1 max=57.7 proof_bytes median=62698
+## binding-stock base r3 load 13.01 11.05 9.40
+binding-stock base r3 | binding: binary slots 163325
+binding-stock base r3 | binding layout packed_words=8192 columns=4/16 compile_ms=3449
+binding-stock base r3 | binding sample 0 prove_ms=87.429 verify_ms=15.670 bytes=52510
+binding-stock base r3 | binding sample 1 prove_ms=81.409 verify_ms=15.307 bytes=51966
+binding-stock base r3 | binding sample 2 prove_ms=95.882 verify_ms=15.583 bytes=52574
+binding-stock base r3 | binding sample 3 prove_ms=84.016 verify_ms=15.077 bytes=52030
+binding-stock base r3 | binding sample 4 prove_ms=83.383 verify_ms=15.246 bytes=51486
+binding-stock base r3 | binding sample 5 prove_ms=89.552 verify_ms=17.051 bytes=51326
+binding-stock base r3 | binding sample 6 prove_ms=93.395 verify_ms=16.316 bytes=51582
+binding-stock base r3 | binding sample 7 prove_ms=86.920 verify_ms=15.715 bytes=51902
+binding-stock base r3 | binding sample 8 prove_ms=94.654 verify_ms=16.048 bytes=52606
+binding-stock base r3 | binding sample 9 prove_ms=88.004 verify_ms=15.904 bytes=52350
+binding-stock base r3 | binding summary prove_ms median=87.7 min=81.4 max=95.9 verify_ms median=15.7 min=15.1 max=17.1 proof_bytes median=51998
+## binding-stock changed r3 load 12.69 11.02 9.40
+binding-stock changed r3 | binding: binary slots 163325
+binding-stock changed r3 | binding layout packed_words=8192 columns=4/16 compile_ms=877
+binding-stock changed r3 | binding sample 0 prove_ms=85.439 verify_ms=10.501 bytes=52158
+binding-stock changed r3 | binding sample 1 prove_ms=85.706 verify_ms=10.547 bytes=51614
+binding-stock changed r3 | binding sample 2 prove_ms=95.295 verify_ms=10.457 bytes=52542
+binding-stock changed r3 | binding sample 3 prove_ms=87.420 verify_ms=10.507 bytes=51966
+binding-stock changed r3 | binding sample 4 prove_ms=71.571 verify_ms=10.476 bytes=51710
+binding-stock changed r3 | binding sample 5 prove_ms=82.335 verify_ms=10.582 bytes=52734
+binding-stock changed r3 | binding sample 6 prove_ms=83.782 verify_ms=10.894 bytes=52126
+binding-stock changed r3 | binding sample 7 prove_ms=90.843 verify_ms=10.631 bytes=52670
+binding-stock changed r3 | binding sample 8 prove_ms=91.565 verify_ms=10.780 bytes=51806
+binding-stock changed r3 | binding sample 9 prove_ms=84.135 verify_ms=10.726 bytes=52222
+binding-stock changed r3 | binding summary prove_ms median=85.6 min=71.6 max=95.3 verify_ms median=10.6 min=10.5 max=10.9 proof_bytes median=52142
+## binding-device base r3 load 13.04 11.12 9.44
+binding-device base r3 | binding: binary slots 163325
+binding-device base r3 | binding layout packed_words=8192 columns=4/16 compile_ms=3449
+binding-device base r3 | binding sample 0 prove_ms=67.363 verify_ms=15.424 bytes=59662
+binding-device base r3 | binding sample 1 prove_ms=67.486 verify_ms=15.483 bytes=60718
+binding-device base r3 | binding sample 2 prove_ms=66.673 verify_ms=15.442 bytes=60302
+binding-device base r3 | binding sample 3 prove_ms=66.433 verify_ms=15.799 bytes=60014
+binding-device base r3 | binding sample 4 prove_ms=66.805 verify_ms=15.306 bytes=59822
+binding-device base r3 | binding sample 5 prove_ms=66.364 verify_ms=15.427 bytes=60014
+binding-device base r3 | binding sample 6 prove_ms=65.566 verify_ms=15.414 bytes=60046
+binding-device base r3 | binding sample 7 prove_ms=66.197 verify_ms=15.367 bytes=60462
+binding-device base r3 | binding sample 8 prove_ms=65.234 verify_ms=15.504 bytes=59950
+binding-device base r3 | binding sample 9 prove_ms=66.529 verify_ms=15.212 bytes=60078
+binding-device base r3 | binding summary prove_ms median=66.5 min=65.2 max=67.5 verify_ms median=15.4 min=15.2 max=15.8 proof_bytes median=60030
+## binding-device derive r3 load 12.87 11.12 9.45
+binding-device derive r3 | binding: binary slots 163325
+binding-device derive r3 | binding layout packed_words=8192 columns=4/16 compile_ms=3018
+binding-device derive r3 | binding sample 0 prove_ms=57.124 verify_ms=10.334 bytes=60238
+binding-device derive r3 | binding sample 1 prove_ms=56.973 verify_ms=9.808 bytes=59406
+binding-device derive r3 | binding sample 2 prove_ms=55.203 verify_ms=10.466 bytes=59438
+binding-device derive r3 | binding sample 3 prove_ms=56.353 verify_ms=10.304 bytes=60590
+binding-device derive r3 | binding sample 4 prove_ms=57.203 verify_ms=10.414 bytes=59310
+binding-device derive r3 | binding sample 5 prove_ms=55.559 verify_ms=10.250 bytes=60462
+binding-device derive r3 | binding sample 6 prove_ms=59.097 verify_ms=10.133 bytes=60270
+binding-device derive r3 | binding sample 7 prove_ms=58.478 verify_ms=10.486 bytes=59758
+binding-device derive r3 | binding sample 8 prove_ms=57.811 verify_ms=10.157 bytes=61038
+binding-device derive r3 | binding sample 9 prove_ms=58.222 verify_ms=10.269 bytes=60494
+binding-device derive r3 | binding summary prove_ms median=57.2 min=55.2 max=59.1 verify_ms median=10.3 min=9.8 max=10.5 proof_bytes median=60254
+## binding-device changed r3 load 12.87 11.12 9.45
+binding-device changed r3 | binding: binary slots 163325
+binding-device changed r3 | binding layout packed_words=8192 columns=16/64 compile_ms=831
+binding-device changed r3 | binding sample 0 prove_ms=45.709 verify_ms=9.084 bytes=59894
+binding-device changed r3 | binding sample 1 prove_ms=46.375 verify_ms=8.352 bytes=59606
+binding-device changed r3 | binding sample 2 prove_ms=47.708 verify_ms=9.349 bytes=59286
+binding-device changed r3 | binding sample 3 prove_ms=45.690 verify_ms=9.363 bytes=59414
+binding-device changed r3 | binding sample 4 prove_ms=45.914 verify_ms=8.661 bytes=59286
+binding-device changed r3 | binding sample 5 prove_ms=46.525 verify_ms=9.194 bytes=60022
+binding-device changed r3 | binding sample 6 prove_ms=46.129 verify_ms=9.504 bytes=59798
+binding-device changed r3 | binding sample 7 prove_ms=45.478 verify_ms=8.511 bytes=60086
+binding-device changed r3 | binding sample 8 prove_ms=47.559 verify_ms=8.669 bytes=59446
+binding-device changed r3 | binding sample 9 prove_ms=46.711 verify_ms=8.813 bytes=59734
+binding-device changed r3 | binding summary prove_ms median=46.3 min=45.5 max=47.7 verify_ms median=8.9 min=8.4 max=9.5 proof_bytes median=59670
+end 2026-12-20 15:42:13 load 12.32 11.03 9.43

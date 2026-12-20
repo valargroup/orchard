@@ -35,7 +35,7 @@ use crate::{
 
 /// The `PRF^expand` domain `D` of the key commitment. Not yet assigned in the
 /// specification: no `PRF^expand` input of § 4.1.2 or a ZIP starts with it.
-const COMMITMENT_DOMAIN: u8 = 0xfe;
+pub(super) const COMMITMENT_DOMAIN: u8 = 0xfe;
 /// The `PRF^expand` domain that derives `r` from `sk`, in
 /// [`KeyCommitmentTrapdoor::from_spending_key`]. Not yet assigned either.
 const TRAPDOOR_DOMAIN: u8 = 0xfd;

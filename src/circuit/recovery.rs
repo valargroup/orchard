@@ -105,7 +105,7 @@ use halo2_gadgets::{
     ecc::chip::{CompleteCurveConfig, FixedPoint as _},
     sinsemilla::{CommitDomains, HashDomains},
     utilities::{
-        reduction::{CheckedWord, ReductionConfig},
+        reduction::{CanonicalWords, CheckedWord, ReductionConfig},
         rigidity::{self, Witness},
     },
 };
@@ -132,6 +132,7 @@ use super::gadget::{
     assign_free_advice, AddInstruction,
 };
 
+mod hardware;
 mod key_switch_authorization;
 mod keys;
 mod note;
@@ -141,6 +142,11 @@ mod proof;
 mod testing;
 mod tree;
 
+pub use hardware::{
+    note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, HardwareTree, JoinSplitPublic,
+    JoinSplitWitness, PaymentAuthorization, PaymentKey, TreePath, ValidityKey,
+    ZPQ_BLAKE2_160_V0_4_0,
+};
 pub use key_switch_authorization::{
     KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
 };
@@ -199,6 +205,9 @@ const ROOT_REGION: &str = "BLAKE3 recovery root";
 #[derive(Clone)]
 struct Config {
     primary: Column<InstanceColumn>,
+    /// The `SigHash` column. No constraint reads it, but the hardware-wallet form
+    /// copies its words into the cells that its binary signature check binds.
+    sighash: Column<InstanceColumn>,
     advices: [Column<Advice>; sinsemilla::K],
     /// The leaf and root cells of both paths, which only the binary circuit constrains.
     membership: Column<Advice>,
@@ -260,6 +269,7 @@ impl Config {
         let output_hashes = core::array::from_fn(|_| first_hash.second_lane(meta));
         Self {
             primary,
+            sighash,
             advices,
             membership,
             input_hashes: [first_hash, second_hash],
@@ -434,20 +444,39 @@ fn derive_keys(
     )?;
     let ak = spend_validating_key_x(curve, reduction, &mut layouter, &keys.ask)?;
     let ak = reduction.base_words(layouter.namespace(|| "canonical ak"), &ak)?;
-    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), &keys.nk)?;
+    viewing_keys(config, layouter, &ak, &keys.nk, &keys.external_rivk)
+}
+
+/// Derive `nk` as a field element, and the incoming viewing key of each scope, from
+/// canonical `ak`, `nk` and external `rivk`. The hardware-wallet form witnesses
+/// these keys instead of deriving them from `sk`.
+fn viewing_keys(
+    config: &Config,
+    mut layouter: impl Layouter<Fp>,
+    ak: &CanonicalWords<Fp>,
+    nk_words: &CanonicalWords<Fp>,
+    external_rivk: &CanonicalWords<Scalar>,
+) -> Result<(Cell, [Cell; 2]), Error> {
+    let Config {
+        input_hashes: [_, randomness_hash],
+        reduction,
+        curve,
+        ..
+    } = config;
+    let nk = reduction.base_from_words(layouter.namespace(|| "nk"), nk_words)?;
     let internal_rivk = internal_rivk_limbs(
         randomness_hash,
         reduction,
         layouter.namespace(|| "internal rivk"),
-        &keys.external_rivk,
-        &ak,
-        &keys.nk,
+        external_rivk,
+        ak,
+        nk_words,
     )?;
 
     // `ivk = Commit^ivk_rivk(ak, nk)` for each scope, and neither may be zero. The two
     // commitments share the Sinsemilla hash of `ak` and `nk`.
-    let ak_bits = reduction.limb_bits(layouter.namespace(|| "ak bits"), &ak)?;
-    let nk_bits = reduction.limb_bits(layouter.namespace(|| "nk bits"), &keys.nk)?;
+    let ak_bits = reduction.limb_bits(layouter.namespace(|| "ak bits"), ak)?;
+    let nk_bits = reduction.limb_bits(layouter.namespace(|| "nk bits"), nk_words)?;
     let message = [&ak_bits[..L_ORCHARD_BASE], &nk_bits[..L_ORCHARD_BASE]].concat();
     let (q, r) = commit_bases(OrchardCommitDomains::CommitIvk);
     let ivk_hash = curve.sinsemilla_hash(layouter.namespace(|| "shared IVK hash"), q, &message)?;
@@ -461,7 +490,7 @@ fn derive_keys(
         reduction.require_nonzero(layouter.namespace(|| "nonzero ivk"), &ivk)?;
         Ok::<_, Error>(ivk)
     };
-    let external = derive_ivk("external ivk", &keys.external_rivk)?;
+    let external = derive_ivk("external ivk", external_rivk)?;
     let internal = derive_ivk("internal ivk", &internal_rivk)?;
     Ok((nk, [external, internal]))
 }
@@ -681,38 +710,51 @@ impl<const BINARY_BLAKE2B: bool> Circuit<Fp> for IronwoodJoinSplit<BINARY_BLAKE2
     ) -> Result<(), Error> {
         config.input_hashes[0].load_table(&mut layouter)?;
         config.curve.load(&mut layouter)?;
-        let instance = config.primary;
         let sk = self.sk.as_ref().map(|sk| *sk.to_bytes());
         let (nk, ivks) = derive_keys(&config, layouter.namespace(|| "shared keys"), sk)?;
-
-        let mut inputs = Vec::with_capacity(NOTES);
-        let mut outputs = Vec::with_capacity(NOTES);
-        for (index, (input, output)) in self.inputs.iter().zip(&self.outputs).enumerate() {
-            let (nullifier, value) = input.open(
-                &config,
-                layouter.namespace(|| format!("input {index}")),
-                &nk,
-                &ivks,
-                &config.input_hashes[index],
-            )?;
-            layouter.constrain_instance(nullifier.cell(), instance, NULLIFIER_ROW + index)?;
-            inputs.push(value);
-
-            let (commitment, value) = output.commit(
-                &config,
-                layouter.namespace(|| format!("output {index}")),
-                &nullifier,
-                &config.output_hashes[index],
-            )?;
-            layouter.constrain_instance(commitment.cell(), instance, COMMITMENT_ROW + index)?;
-            outputs.push(value);
-        }
-
-        config
-            .payment
-            .balance
-            .enforce(layouter.namespace(|| "value balance"), &inputs, &outputs)
+        join_split(&config, layouter, &nk, &ivks, &self.inputs, &self.outputs)
     }
+}
+
+/// Open each input under `nk` and `ivks`, commit to each output, expose their
+/// nullifiers and commitments, and enforce the balance.
+fn join_split(
+    config: &Config,
+    mut layouter: impl Layouter<Fp>,
+    nk: &Cell,
+    ivks: &[Cell; 2],
+    inputs: &[InputNote; NOTES],
+    outputs: &[OutputNote; NOTES],
+) -> Result<(), Error> {
+    let instance = config.primary;
+    let mut input_values = Vec::with_capacity(NOTES);
+    let mut output_values = Vec::with_capacity(NOTES);
+    for (index, (input, output)) in inputs.iter().zip(outputs).enumerate() {
+        let (nullifier, value) = input.open(
+            config,
+            layouter.namespace(|| format!("input {index}")),
+            nk,
+            ivks,
+            &config.input_hashes[index],
+        )?;
+        layouter.constrain_instance(nullifier.cell(), instance, NULLIFIER_ROW + index)?;
+        input_values.push(value);
+
+        let (commitment, value) = output.commit(
+            config,
+            layouter.namespace(|| format!("output {index}")),
+            &nullifier,
+            &config.output_hashes[index],
+        )?;
+        layouter.constrain_instance(commitment.cell(), instance, COMMITMENT_ROW + index)?;
+        output_values.push(value);
+    }
+
+    config.payment.balance.enforce(
+        layouter.namespace(|| "value balance"),
+        &input_values,
+        &output_values,
+    )
 }
 
 /// Public inputs to the IronwoodJoinSplit circuit.

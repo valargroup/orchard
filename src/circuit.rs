@@ -1427,6 +1427,17 @@ pub use recovery::{
     KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
 };
 
+/// A demo of the hardware-wallet JoinSplit: the validity statement of the key switch
+/// transaction and the payment statement that a registered Bonsai key signs.
+#[cfg(feature = "recovery-circuit")]
+pub mod hardware_wallet {
+    pub use super::recovery::{
+        note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, HardwareTree,
+        JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey, TreePath, ValidityKey,
+        ZPQ_BLAKE2_160_V0_4_0,
+    };
+}
+
 #[cfg(test)]
 mod benchmark;
 

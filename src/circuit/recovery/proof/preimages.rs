@@ -16,13 +16,16 @@ use crate::keys::{
 use super::super::{
     note::{qr_preimage, qr_preimage_from_parts, PREIMAGE_BYTES},
     prf_expand::{ASK_DOMAIN, INTERNAL_RIVK_DOMAIN, LEGACY_RIVK_DOMAIN, NK_DOMAIN, PSI_DOMAIN},
-    IronwoodJoinSplit, FIELD_BYTES, KEY_BYTES, NOTES,
+    InputNote, IronwoodJoinSplit, OutputNote, FIELD_BYTES, KEY_BYTES, NOTES,
 };
 
 /// The domain separator occupies one byte immediately after a PRF key.
 const DOMAIN_BYTES: usize = 1;
 /// `ask`, `nk`, external `rivk`, and internal `rivk` are shared by all notes.
 const SHARED_KEY_CALLS: usize = 4;
+/// The calls that derive `ask`, `nk` and the external `rivk` from `sk`. They come
+/// first, and the hardware-wallet form, which witnesses those keys, omits them.
+pub(in crate::circuit::recovery) const SPENDING_KEY_CALLS: usize = SHARED_KEY_CALLS - 1;
 /// Each input and output note derives `psi` and `rcm`.
 const CALLS_PER_NOTE: usize = 2;
 /// Every action has one input and one output note.
@@ -37,7 +40,7 @@ const INTERNAL_PREIMAGE_BYTES: usize = KEY_PREIMAGE_BYTES + 2 * FIELD_BYTES;
 const PSI_PREIMAGE_BYTES: usize = KEY_PREIMAGE_BYTES + FIELD_BYTES;
 
 /// The exact call lengths, in synthesis order, independent of witness values.
-pub(super) fn lengths() -> [usize; CALLS] {
+pub(in crate::circuit::recovery) fn lengths() -> [usize; CALLS] {
     let mut lengths = [KEY_PREIMAGE_BYTES; CALLS];
     lengths[SHARED_KEY_CALLS - 1] = INTERNAL_PREIMAGE_BYTES;
     for note in lengths[SHARED_KEY_CALLS..].chunks_exact_mut(CALLS_PER_NOTE) {
@@ -70,8 +73,23 @@ pub(super) fn capture<const BINARY_BLAKE2B: bool>(
     let ak = SpendValidatingKey::from(&SpendAuthorizingKey::from(sk)).to_bytes();
     let nk = NullifierDerivingKey::from(sk).to_bytes();
     preimages.push(prf(&external_rivk, INTERNAL_RIVK_DOMAIN, &[&ak, &nk]));
+    preimages.extend(note_calls(&circuit.inputs, &circuit.outputs)?);
 
-    for (input, output) in circuit.inputs.iter().zip(&circuit.outputs) {
+    debug_assert_eq!(
+        preimages.iter().map(Vec::len).collect::<Vec<_>>(),
+        lengths()
+    );
+    Ok(preimages)
+}
+
+/// The `psi` and `rcm` preimages of each input and its corresponding output, in
+/// synthesis order. The hardware-wallet form shares these calls.
+pub(in crate::circuit::recovery) fn note_calls(
+    inputs: &[InputNote; NOTES],
+    outputs: &[OutputNote; NOTES],
+) -> Result<Vec<Vec<u8>>, &'static str> {
+    let mut preimages = Vec::with_capacity(NOTES * NOTES_PER_ACTION * CALLS_PER_NOTE);
+    for (input, output) in inputs.iter().zip(outputs) {
         let input = known(input.note.as_ref())?;
         preimages.push(prf(
             input.rseed().as_bytes(),
@@ -94,22 +112,21 @@ pub(super) fn capture<const BINARY_BLAKE2B: bool>(
             .to_vec(),
         );
     }
-
-    debug_assert_eq!(
-        preimages.iter().map(Vec::len).collect::<Vec<_>>(),
-        lengths()
-    );
     Ok(preimages)
 }
 
 /// Read a proving witness without making a missing value affect the call schedule.
-fn known<T>(value: Value<T>) -> Result<T, &'static str> {
+pub(in crate::circuit::recovery) fn known<T>(value: Value<T>) -> Result<T, &'static str> {
     let mut known = None;
     value.map(|value| known = Some(value));
     known.ok_or("missing Orchard BLAKE2b preimage witness")
 }
 
-fn prf(key: &[u8; KEY_BYTES], domain: u8, inputs: &[&[u8]]) -> Vec<u8> {
+pub(in crate::circuit::recovery) fn prf(
+    key: &[u8; KEY_BYTES],
+    domain: u8,
+    inputs: &[&[u8]],
+) -> Vec<u8> {
     let mut preimage = key.to_vec();
     preimage.push(domain);
     for input in inputs {

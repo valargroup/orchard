@@ -13,9 +13,9 @@ use super::{
     SIGHASH_COLUMN, SIGHASH_WORDS, SIGHASH_WORD_BYTES,
 };
 
-mod binary;
-mod layout;
-mod preimages;
+pub(super) mod binary;
+pub(super) mod layout;
+pub(super) mod preimages;
 
 /// Preserve the domain of the original signed recovery transcript.
 const TRANSCRIPT_DOMAIN: &[u8] = b"zcash/ironwood-bitz-signed-recovery/native-pallas/v1";
@@ -30,7 +30,7 @@ const BALANCE_BITS: u8 = i64::BITS as u8;
 /// Budgets for three-operand word additions in BLAKE3 membership and
 /// BLAKE2b PRFexpand. Reserve room for the compact Recovery proof masks
 /// in the 2^22-bit commitment domain.
-const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
+pub(super) const RECOVERY_HASH_WORD_BUDGETS: [usize; 2] = [3_900, 1_400];
 
 /// BEEP parameters for every Recovery proof: compact masking for zero knowledge,
 /// with Johnson slacks that sample 37 and 28 codeword rows.
@@ -211,12 +211,17 @@ pub(super) fn paths<const BINARY_BLAKE2B: bool>(
         .map_err(|_| "expected one recovery path per input".into())
 }
 
-fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
+pub(super) fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
     instances.iter().map(Vec::as_slice).collect()
 }
 
 /// Pin the signed statement shape independently of any particular witness.
-fn instance_shape() -> InstanceShape {
+pub(super) fn instance_shape() -> InstanceShape {
+    instance_shape_with(Vec::new())
+}
+
+/// The statement shape, followed by the columns of an extension.
+pub(super) fn instance_shape_with(extra: Vec<Vec<InstanceValue>>) -> InstanceShape {
     let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
     columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
     for row in ROOT_ROW..ROOT_ROW + ROOT_LIMBS {
@@ -231,6 +236,7 @@ fn instance_shape() -> InstanceShape {
             SIGHASH_WORDS
         ];
     columns[BALANCE_COLUMN] = vec![InstanceValue::Signed(BALANCE_BITS); BALANCE_ROW + 1];
+    columns.extend(extra);
     InstanceShape::new(columns)
 }
 

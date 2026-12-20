@@ -9,24 +9,24 @@ use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use halo2_gadgets::blake2b::binary::{CapturedHash, CapturedHashes};
 use halo2_proofs::plonk::{
     hinoki::{advice_column_index, CellAddress, CircuitLayout},
-    ConstraintSystem,
+    Advice, Circuit, Column, ConstraintSystem,
 };
 
 use super::super::{
-    payment::LEAF_REGION, Config, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION, ROOT_LIMBS,
-    ROOT_REGION, ROW_LOG,
+    payment::LEAF_REGION, Config, Fp, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION,
+    ROOT_LIMBS, ROOT_REGION, ROW_LOG,
 };
 use super::preimages;
 
 /// Each membership leaf hashes the commitment and rho.
-pub(super) const LEAF_FIELDS: usize = 2;
+pub(in crate::circuit::recovery) const LEAF_FIELDS: usize = 2;
 
 #[derive(Debug)]
-pub(super) struct Layout {
-    pub(super) leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
-    pub(super) roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+pub(in crate::circuit::recovery) struct Layout {
+    pub(in crate::circuit::recovery) leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
+    pub(in crate::circuit::recovery) roots: [[CellAddress; ROOT_LIMBS]; NOTES],
     /// Every delegated BLAKE2b call, in synthesis order.
-    pub(super) hashes: Vec<CapturedHash>,
+    pub(in crate::circuit::recovery) hashes: Vec<CapturedHash>,
 }
 
 impl Layout {
@@ -34,17 +34,40 @@ impl Layout {
         circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
     ) -> Result<Self, String> {
         let config = Config::configure::<BINARY_BLAKE2B>(&mut ConstraintSystem::default());
+        let lengths = preimages::lengths();
+        let (layout, _) = Self::discover(
+            circuit,
+            &config,
+            BINARY_BLAKE2B.then_some(&lengths[..]),
+            None,
+        )?;
+        Ok(layout)
+    }
+
+    /// Find the cells of a circuit built on `config`: its leaves, roots and
+    /// delegated hashes, which must have `hash_lengths` when the circuit captures
+    /// them, and the cells that it assigns in the region `extra`, in the given
+    /// column, sorted by row.
+    pub(in crate::circuit::recovery) fn discover<C: Circuit<Fp>>(
+        circuit: &C,
+        config: &Config,
+        hash_lengths: Option<&[usize]>,
+        extra: Option<(&str, Column<Advice>)>,
+    ) -> Result<(Self, Vec<CellAddress>), String> {
         // Every lane shares the capture columns of the first.
         let mut hashes = config.input_hashes[0]
             .binary_capture()
             .map(CapturedHashes::new);
         let mut leaves = BTreeMap::<_, Vec<CellAddress>>::new();
         let mut roots = BTreeMap::<_, Vec<CellAddress>>::new();
+        let mut extra_cells = Vec::new();
         let synthesized = CircuitLayout::from_circuit(ROW_LOG, circuit, |region, name, cell| {
             if name == LEAF_REGION {
                 leaves.entry(region).or_default().push(cell);
             } else if name == ROOT_REGION {
                 roots.entry(region).or_default().push(cell);
+            } else if extra.is_some_and(|(extra, _)| name == extra) {
+                extra_cells.push(cell);
             }
             if let Some(hashes) = &mut hashes {
                 hashes.visit(region, cell);
@@ -59,6 +82,19 @@ impl Layout {
             return Err("recovery membership cells do not require binary bindings".into());
         }
         let membership = advice_column_index(config.membership);
+        if let Some((_, column)) = extra {
+            if synthesized.binary_binding_context(column).is_none() {
+                return Err("extension cells do not require binary bindings".into());
+            }
+            let column = advice_column_index(column);
+            if extra_cells
+                .iter()
+                .any(|&(cell_column, _)| cell_column != column)
+            {
+                return Err("extension cell outside its binding column".into());
+            }
+            extra_cells.sort_unstable_by_key(|&(_, row)| row);
+        }
 
         let leaves: [[CellAddress; LEAF_FIELDS]; NOTES] = leaves
             .into_values()
@@ -92,10 +128,10 @@ impl Layout {
             return Err("recovery leaf or root cell outside the membership column".into());
         }
 
-        let hashes = match hashes {
-            Some(hashes) => {
+        let hashes = match (hashes, hash_lengths) {
+            (Some(hashes), Some(lengths)) => {
                 let hashes = hashes.finish()?;
-                if hashes.len() != preimages::CALLS {
+                if hashes.len() != lengths.len() {
                     return Err("expected every delegated BLAKE2b call".into());
                 }
                 if hashes
@@ -107,7 +143,7 @@ impl Layout {
                 if hashes
                     .iter()
                     .map(CapturedHash::message_bytes)
-                    .ne(preimages::lengths())
+                    .ne(lengths.iter().copied())
                 {
                     return Err(
                         "captured BLAKE2b lengths differ from the protocol call order".into(),
@@ -115,13 +151,16 @@ impl Layout {
                 }
                 hashes
             }
-            None if BINARY_BLAKE2B => return Err("missing recovery BLAKE2b capture".into()),
-            None => Vec::new(),
+            (None, None) => Vec::new(),
+            _ => return Err("missing or unexpected recovery BLAKE2b capture".into()),
         };
-        Ok(Self {
-            leaves,
-            roots,
-            hashes,
-        })
+        Ok((
+            Self {
+                leaves,
+                roots,
+                hashes,
+            },
+            extra_cells,
+        ))
     }
 }

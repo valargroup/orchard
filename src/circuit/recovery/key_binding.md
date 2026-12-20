@@ -41,7 +41,7 @@ other column length or a word out of range, so each `(C, M)` has one encoding.
 
 | Constraint | Where |
 |------------|-------|
-| One `sk`, as 32 bytes, keys all three key derivations | `keys::legacy_key_limbs` assigns it once and hashes the same nibbles in the second lane |
+| One `sk`, as 32 bytes, keys all three key derivations | `keys::legacy_key_limbs` assigns it once and hashes those same cells three times |
 | `ask`, `nk` and `rivk_ext` are `PRF^expand_sk` with `0x06`, `0x07` and `0x08`, reduced modulo `r_P`, `q_P` and `r_P` to canonical limbs | `keys::legacy_key_limbs`, `prf_expand`, `ReductionConfig::reduce` |
 | `ak = Extract_P([ask] G^Orchard)`, not the identity | `keys::spend_validating_key_x`: complete multiplication, and `require_nonzero` on `y` |
 | `ak` is hashed as its canonical encoding below `q_P` | `ReductionConfig::base_words` in `KeyBinding::synthesize` |

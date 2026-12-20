@@ -276,8 +276,6 @@ impl KeyBinding {
 struct Config {
     commitment: Column<InstanceColumn>,
     hash: Blake2bConfig,
-    /// The second BLAKE2b lane, which hashes `rivk_ext`.
-    randomness_hash: Blake2bConfig,
     reduction: ReductionConfig,
     curve: CompleteCurveConfig,
 }
@@ -304,11 +302,9 @@ impl Circuit<Fp> for KeyBinding {
         }
         let hash =
             Blake2bConfig::configure(meta).with_binary_capture(meta, PRF_EXPAND_PERSONALIZATION);
-        let randomness_hash = hash.second_lane(meta);
         Config {
             commitment,
             hash,
-            randomness_hash,
             reduction: ReductionConfig::configure(meta),
             curve: CompleteCurveConfig::configure(meta, advices),
         }
@@ -322,8 +318,10 @@ impl Circuit<Fp> for KeyBinding {
         config.hash.load_table(&mut layouter)?;
         config.curve.load(&mut layouter)?;
         let keys = legacy_key_limbs(
+            // One lane hashes all three derivations: the field circuit only
+            // captures them, so a second lane would add columns and no rows.
             &config.hash,
-            &config.randomness_hash,
+            &config.hash,
             &config.reduction,
             layouter.namespace(|| "ZIP 2005 key derivation"),
             self.sk,

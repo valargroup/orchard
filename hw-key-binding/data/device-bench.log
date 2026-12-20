@@ -86,3 +86,6 @@ PQPROF file=0:/hinoki_profile.bin written=1 samples=106984 other=5707 dropped=0 
 PQPROFSTAGES 0=2009 1=8326 2=5679 3=992 4=24 5=83 6=113 7=186 8=3132 9=1 10=3 11=32493 12=3264 13=38257 14=12288 15=8 16=42 127=84
 PQRESULT hinoki binding lowmem n=1 keygen_us=3028010 sign_us=109400455 verify_us=9888 sig=59446 pk=0
 PQMEM stack_bytes=65536 stack_free_bytes=30616 heap_min_free_bytes=91688 psram_min_free_bytes=2206040
+PQRUN schemes=bonsai w312 128-bit iterations=1 options="on-chip stack, PSRAM heap, low priority"
+PQRESULT bonsai w312 128-bit n=1 keygen_us=9621010 sign_us=4594361 verify_us=6202 sig=6936 pk=32
+PQMEM stack_bytes=65536 stack_free_bytes=43192 heap_min_free_bytes=90880 psram_min_free_bytes=7340008

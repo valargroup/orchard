@@ -94,12 +94,12 @@ const VALIDITY_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-validity/native-pal
 /// other `PRF^expand` call starts with them.
 const BONSAI_SECRET_DOMAIN: u8 = 0xf0;
 const BONSAI_PUBLIC_SEED_DOMAIN: u8 = 0xf1;
-const TRAPDOOR_DOMAIN: u8 = 0xf2;
 
 /// The secrets a hardware wallet derives from an account's spending key for the key
-/// switch. Each is the start of `PRF^expand_sk` under its own leading byte, so a
-/// device restored from the same seed derives the same Bonsai key and `C`, and
-/// viewing keys alone give neither.
+/// switch. Each is the start of `PRF^expand_sk` under its own leading byte, and `r`
+/// is [`KeyCommitmentTrapdoor::from_spending_key`]. So a device restored from the
+/// same seed derives the same Bonsai key and `C`, and viewing keys alone give
+/// neither.
 pub struct DeviceSecrets {
     /// The secret that the Bonsai key is built from.
     pub bonsai_secret: [u8; 40],
@@ -134,9 +134,7 @@ impl DeviceSecrets {
             bonsai_public_seed: expand(BONSAI_PUBLIC_SEED_DOMAIN)[..20]
                 .try_into()
                 .expect(prefix),
-            trapdoor: KeyCommitmentTrapdoor::from_bytes(
-                expand(TRAPDOOR_DOMAIN)[..32].try_into().expect(prefix),
-            ),
+            trapdoor: KeyCommitmentTrapdoor::from_spending_key(sk),
         }
     }
 }

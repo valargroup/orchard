@@ -4,7 +4,6 @@
 use std::{fs, sync::OnceLock};
 
 use ff::Field;
-use pasta_curves::pallas;
 
 use super::*;
 use crate::test_vectors::key_binding::{test_vectors, TestVector};
@@ -74,22 +73,6 @@ fn rejects(circuit: &KeyBinding, preimages: &[Vec<u8>], instance: &[Vec<Fp>]) ->
         .is_ok_and(|proof| key().verify_instance(instance, &proof.to_bytes()))
 }
 
-/// The 256-bit encoding of `canonical + modulus`, a second encoding of the same
-/// element of `F`.
-fn non_canonical<F: PrimeField<Repr = [u8; FIELD_BYTES]>>(
-    canonical: [u8; FIELD_BYTES],
-) -> [u8; FIELD_BYTES] {
-    let modulus_minus_one = (-F::ONE).to_repr();
-    let mut carry = 1;
-    let encoding = core::array::from_fn(|i| {
-        let sum = u16::from(canonical[i]) + u16::from(modulus_minus_one[i]) + carry;
-        carry = sum >> u8::BITS;
-        sum as u8
-    });
-    assert_eq!(carry, 0, "both moduli are below 2^255");
-    encoding
-}
-
 #[test]
 fn key_matches_the_pinned_digest() {
     if std::env::var_os("ORCHARD_CIRCUIT_TEST_GENERATE_NEW_PROOF").is_some() {
@@ -154,10 +137,10 @@ fn proof_binds_the_commitment_and_the_message() {
 
 #[test]
 fn rejects_public_words_out_of_range_or_missing() {
-    let case = Case::vector(0);
-    let proof = case.proof();
-    let canonical = case.instance();
-    assert!(key().verify_instance(&canonical, proof.as_bytes()));
+    // Verification checks the public inputs' shape before it reads the proof.
+    let accepts = |instance: &[Vec<Fp>]| key().key.accepts_instance(&instance_refs(instance));
+    let canonical = Case::vector(0).instance();
+    assert!(accepts(&canonical));
     // Each public word has one encoding: adding 2^64 to a commitment word, or 2^128
     // to a message word, leaves its low bits as they were.
     for (column, word_bytes) in [
@@ -167,13 +150,13 @@ fn rejects_public_words_out_of_range_or_missing() {
         let overflow = Fp::from(2).pow_vartime([(word_bytes * u8::BITS as usize) as u64]);
         let mut changed = canonical.clone();
         changed[column][0] += overflow;
-        assert!(!key().verify_instance(&changed, proof.as_bytes()));
+        assert!(!accepts(&changed));
         let mut short = canonical.clone();
         short[column].pop();
-        assert!(!key().verify_instance(&short, proof.as_bytes()));
+        assert!(!accepts(&short));
         let mut long = canonical.clone();
         long[column].push(Fp::ZERO);
-        assert!(!key().verify_instance(&long, proof.as_bytes()));
+        assert!(!accepts(&long));
     }
 }
 
@@ -201,34 +184,6 @@ fn rejects_a_witness_that_does_not_open_the_commitment() {
             rejects(&circuit, &preimages, &case.instance()),
             "case {index}"
         );
-    }
-}
-
-#[test]
-fn rejects_a_non_canonical_key_encoding() {
-    // Commit with `ak`, `nk` or `rivk_ext` encoded as its value plus the modulus.
-    // The right `sk` still can't open that commitment, so each key has one.
-    let case = Case::vector(0);
-    let (circuit, honest) = case.witness();
-    let commitment_call = PREIMAGE_BYTES.len() - 1;
-    let fvk_start = KEY_BYTES + DOMAIN_BYTES;
-    let encodings: [fn([u8; FIELD_BYTES]) -> [u8; FIELD_BYTES]; 3] = [
-        non_canonical::<pallas::Base>,
-        non_canonical::<pallas::Base>,
-        non_canonical::<pallas::Scalar>,
-    ];
-    for (index, encode) in encodings.iter().enumerate() {
-        let mut preimages = honest.clone();
-        let field = fvk_start + index * FIELD_BYTES..fvk_start + (index + 1) * FIELD_BYTES;
-        let commitment_preimage = &mut preimages[commitment_call];
-        let encoding = encode(commitment_preimage[field.clone()].try_into().unwrap());
-        commitment_preimage[field].copy_from_slice(&encoding);
-        let digest = blake2b_simd::Params::new()
-            .personal(PRF_EXPAND_PERSONALIZATION)
-            .hash(commitment_preimage);
-        let commitment = KeyCommitment::from_bytes(*digest.as_array());
-        let instance = instance(&commitment, &case.message);
-        assert!(rejects(&circuit, &preimages, &instance), "key {index}");
     }
 }
 

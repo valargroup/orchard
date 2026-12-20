@@ -20,8 +20,10 @@ and this project adheres to Rust's notion of
   experimental key switch authorization ZKP that a hardware wallet makes:
   knowledge of a spending key whose full viewing key, with 32 caller-chosen
   bytes, opens a 64-byte commitment, bound to a 32-byte message. A proof is
-  about 60 KB. The commitment's domain byte and the transcript domain are
-  placeholders until they are assigned.
+  about 60 KB. `KeyCommitmentTrapdoor::from_spending_key` derives the
+  commitment's trapdoor from the spending key, so a restored wallet can open
+  it again. The commitment's and the trapdoor's domain bytes and the
+  transcript domain are placeholders until they are assigned.
 
 ## [0.17.0-pre.0] - 2026-12-08
 

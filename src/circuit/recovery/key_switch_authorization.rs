@@ -22,7 +22,6 @@ use halo2_proofs::{
         Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
     },
 };
-use rand::CryptoRng;
 
 use super::{
     keys::{legacy_key_limbs, spend_validating_key_x},
@@ -37,6 +36,9 @@ use crate::{
 /// The `PRF^expand` domain `D` of the key commitment. Not yet assigned in the
 /// specification: no `PRF^expand` input of § 4.1.2 or a ZIP starts with it.
 const COMMITMENT_DOMAIN: u8 = 0xfe;
+/// The `PRF^expand` domain that derives `r` from `sk`, in
+/// [`KeyCommitmentTrapdoor::from_spending_key`]. Not yet assigned either.
+const TRAPDOOR_DOMAIN: u8 = 0xfd;
 /// Separates this statement's Hinoki transcripts from the JoinSplit's. It keeps the
 /// statement's earlier name until it is assigned, since it feeds the key digest.
 const TRANSCRIPT_DOMAIN: &[u8] = b"zcash/ironwood-key-binding/native-pallas/v1";
@@ -141,8 +143,8 @@ impl KeyCommitment {
     }
 }
 
-/// The randomness `r` of a [`KeyCommitment`]. A wallet picks a fresh one for
-/// each commitment it publishes, since it is all that hides the keys.
+/// The trapdoor `r` of a [`KeyCommitment`], which is all that hides the keys. A
+/// wallet derives it with [`Self::from_spending_key`].
 #[derive(Clone)]
 pub struct KeyCommitmentTrapdoor([u8; KEY_BYTES]);
 
@@ -155,10 +157,18 @@ impl fmt::Debug for KeyCommitmentTrapdoor {
 }
 
 impl KeyCommitmentTrapdoor {
-    /// Samples a uniformly random trapdoor.
-    pub fn random(rng: &mut impl CryptoRng) -> Self {
+    /// Derives the wallet's trapdoor from `sk`: the first 32 bytes of
+    /// `PRF^expand_sk([0xFD])`.
+    ///
+    /// Opening the commitment again needs `r`, so it comes from `sk` rather than
+    /// a random source: a wallet restored from its seed recovers it, and a device
+    /// can hand it to the phone it pairs with. It stays as secret as `sk`.
+    pub fn from_spending_key(sk: &SpendingKey) -> Self {
+        let digest = blake2b_simd::Params::new()
+            .personal(PRF_EXPAND_PERSONALIZATION)
+            .hash(&[sk.to_bytes().as_slice(), &[TRAPDOOR_DOMAIN]].concat());
         let mut bytes = [0; KEY_BYTES];
-        rng.fill_bytes(&mut bytes);
+        bytes.copy_from_slice(&digest.as_bytes()[..KEY_BYTES]);
         Self(bytes)
     }
 

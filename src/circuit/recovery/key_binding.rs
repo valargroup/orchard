@@ -1,6 +1,6 @@
 #![doc = include_str!("key_binding.md")]
 
-use alloc::{format, string::String, vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use core::fmt;
 
 use ff::PrimeField;
@@ -16,10 +16,10 @@ use halo2_proofs::{
     circuit::{Layouter, SimpleFloorPlanner, Value},
     plonk::{
         hinoki::{
-            BinaryCircuit, BinaryCircuitBuilder, CircuitLayout, HinokiKey, HinokiProof,
-            InstanceShape, InstanceValue, OpeningProfile,
+            BinaryCircuit, BinaryCircuitBuilder, HinokiKey, HinokiProof, InstanceShape,
+            InstanceValue, OpeningProfile,
         },
-        Advice, Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
+        Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
     },
 };
 use rand::Rng;
@@ -72,9 +72,10 @@ const PREIMAGE_BYTES: [usize; 4] = [
     KEY_BYTES + DOMAIN_BYTES,
     KEY_BYTES + DOMAIN_BYTES + FVK_BYTES + KEY_BINDING_EXTRA_BYTES,
 ];
-/// Three-operand word additions for the statement's five BLAKE2b compressions,
-/// in proportion to the JoinSplit's 1,400 for sixteen.
-const WORD_ADDITIONS: usize = 440;
+/// Checks every three-operand word addition of the BLAKE2b compressions in the
+/// Pallas relation rather than as bit adders. The JoinSplit caps these to leave
+/// room for its proof masks, but this statement's fit.
+const WORD_ADDITIONS: usize = usize::MAX;
 /// Rows of the witness grid. 2^14 rows of 64 columns take about half the field
 /// products of 2^16 rows of 16, and the witness does not fit 2^12.
 const ROW_LOG: u32 = 14;
@@ -297,7 +298,7 @@ impl Circuit<Fp> for KeyBinding {
         meta.enable_equality(message);
         let constants = meta.fixed_column();
         meta.enable_constant(constants);
-        let advices: [Column<Advice>; 10] = core::array::from_fn(|_| meta.advice_column());
+        let advices = core::array::from_fn(|_| meta.advice_column());
         for advice in advices {
             meta.enable_equality(advice);
         }
@@ -435,12 +436,7 @@ fn captured_hashes() -> Result<Vec<CapturedHash>, String> {
         .hash
         .binary_capture()
         .ok_or("missing BLAKE2b capture")?;
-    let mut hashes = CapturedHashes::new(capture);
-    CircuitLayout::from_circuit(ROW_LOG, &KeyBinding::unknown(), |region, _, cell| {
-        hashes.visit(region, cell)
-    })
-    .map_err(|error| format!("key binding layout: {error:?}"))?;
-    let hashes = hashes.finish()?;
+    let hashes = CapturedHashes::from_circuit(ROW_LOG, &KeyBinding::unknown(), capture)?;
     if hashes
         .iter()
         .map(CapturedHash::message_bytes)

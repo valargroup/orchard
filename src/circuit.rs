@@ -1421,6 +1421,12 @@ mod recovery;
 #[cfg(feature = "recovery-circuit")]
 pub use recovery::RecoveryBenchmarkFixture;
 
+/// The experimental key switch authorization ZKP, which a hardware wallet makes.
+#[cfg(feature = "recovery-circuit")]
+pub use recovery::{
+    KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
+};
+
 #[cfg(test)]
 mod benchmark;
 

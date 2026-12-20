@@ -132,6 +132,7 @@ use super::gadget::{
     assign_free_advice, AddInstruction,
 };
 
+mod key_switch_authorization;
 mod keys;
 mod note;
 mod payment;
@@ -140,6 +141,9 @@ mod proof;
 mod testing;
 mod tree;
 
+pub use key_switch_authorization::{
+    KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
+};
 pub use testing::RecoveryBenchmarkFixture;
 #[cfg(test)]
 mod tests;

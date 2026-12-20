@@ -15,6 +15,13 @@ and this project adheres to Rust's notion of
   Until Hinoki is released, this branch pins `halo2_gadgets`, `halo2_proofs`
   and `halo2_poseidon` directly. Downstream crates that share Halo 2 types
   with Orchard should use the same Git URL and revision as `Cargo.toml`.
+- `orchard::circuit::{KeySwitchAuthKey, KeySwitchAuthProof, KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor}`,
+  behind the `recovery-circuit` feature flag. They prove and verify the
+  experimental key switch authorization ZKP that a hardware wallet makes:
+  knowledge of a spending key whose full viewing key, with 32 caller-chosen
+  bytes, opens a 64-byte commitment, bound to a 32-byte message. A proof is
+  about 60 KB. The commitment's domain byte and the transcript domain are
+  placeholders until they are assigned.
 
 ## [0.17.0-pre.0] - 2026-12-08
 

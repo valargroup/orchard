@@ -112,4 +112,5 @@ key as a field element, it must range-check `ak` and `nk` below `q_P` and
 - `TRANSCRIPT_DOMAIN`. It follows the JoinSplit's
   `zcash/ironwood-bitz-signed-recovery/native-pallas/v1`.
 
-Changing either one changes `KEY_DIGEST` and the test vectors.
+Changing either one changes `KEY_DIGEST`, the test vectors and the stored device
+proof.

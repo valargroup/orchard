@@ -1,5 +1,5 @@
-//! Checks of the key binding statement against independent vectors, and wrong
-//! witnesses and public inputs.
+//! Checks of the key binding statement against independent vectors, wrong
+//! witnesses and public inputs, and a proof from the device prover.
 
 use std::{fs, sync::OnceLock};
 
@@ -9,6 +9,12 @@ use super::*;
 use crate::test_vectors::key_binding::{test_vectors, TestVector};
 
 const DESCRIPTION_PATH: &str = "src/circuit_data/circuit_description_ironwood_key_binding";
+/// A proof of vector 0 from the low-memory Hinoki prover's device path
+/// (`DeviceKey::prove_with_tape` in valargroup/halo2 `78cd0f60`), the prover that
+/// runs on the Keystone. This repository can't regenerate it: when the key digest
+/// changes, prove vector 0 again with that prover and replace the file.
+const DEVICE_PROOF: &[u8] =
+    include_bytes!("../../../circuit_data/circuit_proof_test_case_ironwood_key_binding_device.bin");
 
 /// The key, compiled once per test process.
 fn key() -> &'static KeyBindingKey {
@@ -221,4 +227,13 @@ fn rejects_a_key_that_omits_a_delegated_hash() {
         );
         assert!(key.is_err(), "without hash {omitted}");
     }
+}
+
+#[test]
+fn verifies_a_device_proof() {
+    let case = Case::vector(0);
+    let proof = KeyBindingProof::from_bytes(DEVICE_PROOF.to_vec());
+    assert!(key().verify(&case.commitment, &case.message, &proof));
+    let other = Case::vector(1);
+    assert!(!key().verify(&other.commitment, &case.message, &proof));
 }

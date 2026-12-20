@@ -132,6 +132,7 @@ use super::gadget::{
     assign_free_advice, AddInstruction,
 };
 
+mod key_binding;
 mod keys;
 mod note;
 mod payment;
@@ -140,6 +141,7 @@ mod proof;
 mod testing;
 mod tree;
 
+pub use key_binding::{KeyBindingKey, KeyBindingProof, KeyCommitment, KeyCommitmentTrapdoor};
 pub use testing::RecoveryBenchmarkFixture;
 #[cfg(test)]
 mod tests;

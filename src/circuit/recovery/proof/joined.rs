@@ -381,7 +381,9 @@ fn compile(joined: &Joined) -> (RecoveryKey, [usize; 3]) {
     let layout = layout::Layout::from_circuit(&joined.base).unwrap();
     let mut parts = [0; 3];
     let (binary, recipe) = binary::compile_with(
-        Builder::new().with_constant_folding(),
+        Builder::new()
+            .with_constant_folding()
+            .with_aligned_projection(),
         layout.leaves,
         layout.roots,
         &layout.hashes,
@@ -488,7 +490,7 @@ fn joint_proof_round_trip() {
     };
     let registration = public(&j.base, pk);
     let (key, parts) = compile(&j);
-    assert_eq!(parts, [1_301_396, 7_456_670, 31_251]);
+    assert_eq!(parts, [1_301_396, 7_821_630, 31_763]);
 
     let mut statement = |record: &[u8]| {
         let (tx, sig) = record.split_at(32);

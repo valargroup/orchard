@@ -121,6 +121,27 @@ fn compress<const W: usize>(
     if last {
         v[14] = xor(&v[14], &lit(u64::MAX), 0);
     }
+    // Materialize varying message and counter inputs with constrained affine gates.
+    let mut m = m;
+    if W == 32 && matches!(bits.len(), 336 | 496) {
+        for bit in 0..bits.len() {
+            let byte = bit / 8;
+            if matches!(byte, 7 | 8 | 12 | 13 | 17 | 20 | 21) || byte >= 22 {
+                m[bit / W][bit % W] = g.assign(m[bit / W][bit % W].clone(), None).unwrap();
+            }
+        }
+    }
+    if W == 64 && bits.len() == 1024 {
+        for word in &mut m {
+            for bit in word {
+                *bit = g.assign(bit.clone(), None).unwrap();
+            }
+        }
+        for bit in &mut v[12] {
+            *bit = g.assign(bit.clone(), None).unwrap();
+        }
+    }
+    g.projection_boundary();
     let rotations = if W == 32 {
         [(16, 12), (8, 7)]
     } else {
@@ -143,7 +164,8 @@ fn compress<const W: usize>(
             }
         }
     }
-    let out = from_fn(|i| xor(&h[i], &xor(&v[i], &v[i + 8], 0), 0).map(|b| g.derive(b).unwrap()));
+    let out =
+        from_fn(|i| xor(&h[i], &xor(&v[i], &v[i + 8], 0), 0).map(|b| g.assign(b, None).unwrap()));
     g.projection_boundary();
     out
 }

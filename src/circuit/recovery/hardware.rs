@@ -26,8 +26,8 @@
 //!   share the rehashed note tree.
 //! - The contexts, transcript domains and `PRF^expand` bytes are working values,
 //!   named like the recovery tree's and not yet assigned by a ZIP.
-//! - The Bonsai check follows `zpq-blake2-160` 0.4.0 ([`ZPQ_BLAKE2_160_V0_4_0`]), the
-//!   newest profile with both a Rust signer and an in-circuit verifier.
+//! - The Bonsai check follows the v2 profile of `zpq-blake2-160` ([`BONSAI_V2`],
+//!   W375), from the unreleased bonsai branch that adds it.
 //! - Nothing pins the compiled keys. Each process compiles them from this code.
 
 use alloc::{string::String, vec, vec::Vec};
@@ -102,9 +102,9 @@ const BONSAI_PUBLIC_SEED_DOMAIN: u8 = 0xf1;
 /// neither.
 pub struct DeviceSecrets {
     /// The secret that the Bonsai key is built from.
-    pub bonsai_secret: [u8; 40],
+    pub bonsai_secret: [u8; 36],
     /// The Bonsai key's public seed.
-    pub bonsai_public_seed: [u8; 20],
+    pub bonsai_public_seed: [u8; 18],
     /// The trapdoor `r` of the key commitment.
     pub trapdoor: KeyCommitmentTrapdoor,
 }
@@ -130,8 +130,8 @@ impl DeviceSecrets {
         };
         let prefix = "a prefix of a BLAKE2b-512 digest";
         Self {
-            bonsai_secret: expand(BONSAI_SECRET_DOMAIN)[..40].try_into().expect(prefix),
-            bonsai_public_seed: expand(BONSAI_PUBLIC_SEED_DOMAIN)[..20]
+            bonsai_secret: expand(BONSAI_SECRET_DOMAIN)[..36].try_into().expect(prefix),
+            bonsai_public_seed: expand(BONSAI_PUBLIC_SEED_DOMAIN)[..18]
                 .try_into()
                 .expect(prefix),
             trapdoor: KeyCommitmentTrapdoor::from_spending_key(sk),
@@ -152,9 +152,9 @@ pub struct BonsaiProfile {
     pub context: &'static [u8],
 }
 
-/// The `zpq-blake2-160` 0.4.0 profile, the only one with gates so far.
-pub const ZPQ_BLAKE2_160_V0_4_0: BonsaiProfile = BonsaiProfile {
-    name: "zpq-blake2-160 0.4.0",
+/// The v2 profile of `zpq-blake2-160` (W375), the only one with gates.
+pub const BONSAI_V2: BonsaiProfile = BonsaiProfile {
+    name: "zpq-blake2-160 v2 (W375)",
     public_key_bytes: bonsai::PUBLIC_KEY_BYTES,
     signature_bytes: bonsai::SIGNATURE_BYTES,
     context: bonsai::CONTEXT,
@@ -452,7 +452,7 @@ pub struct PaymentKey {
 impl PaymentKey {
     /// Compiles the statement for `profile`.
     pub fn new(profile: BonsaiProfile) -> Result<Self, String> {
-        if profile != ZPQ_BLAKE2_160_V0_4_0 {
+        if profile != BONSAI_V2 {
             return Err(alloc::format!(
                 "no gates for the Bonsai profile {}",
                 profile.name

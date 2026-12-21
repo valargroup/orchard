@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use zpq_blake2_160::{KeyMode, SigningKey};
+use zpq_blake2_160::{v2::SigningKey, KeyMode};
 
 use super::*;
 use crate::keys::{Scope, SpendingKey};
@@ -13,7 +13,7 @@ fn validity_key() -> &'static ValidityKey {
 
 fn payment_key() -> &'static PaymentKey {
     static KEY: OnceLock<PaymentKey> = OnceLock::new();
-    KEY.get_or_init(|| PaymentKey::new(ZPQ_BLAKE2_160_V0_4_0).expect("compile payment"))
+    KEY.get_or_init(|| PaymentKey::new(BONSAI_V2).expect("compile payment"))
 }
 
 /// Deterministic test bytes.
@@ -39,11 +39,11 @@ impl Wallet {
     fn new(seed: u8) -> Self {
         let sk = SpendingKey::from_bytes(bytes(seed)).unwrap();
         let fvk = FullViewingKey::from(&sk);
-        let mut secret = [seed; 40];
-        let bonsai = SigningKey::from_seed(KeyMode::Regular, &mut secret, [seed; 20]);
+        let mut secret = [seed; 36];
+        let bonsai = SigningKey::from_seed(KeyMode::Regular, &mut secret, [seed; 18]);
         let public_key = bonsai.public_key().to_vec();
         let trapdoor = KeyCommitmentTrapdoor::from_bytes(bytes(seed.wrapping_add(100)));
-        let extra = ZPQ_BLAKE2_160_V0_4_0.key_digest(&public_key);
+        let extra = BONSAI_V2.key_digest(&public_key);
         let commitment = KeyCommitment::derive(&fvk, &extra, &trapdoor);
         Self {
             fvk,
@@ -73,7 +73,7 @@ impl Wallet {
             public_key: self.public_key.clone(),
             signature: self
                 .bonsai
-                .sign(sighash, ZPQ_BLAKE2_160_V0_4_0.context)
+                .sign(sighash, BONSAI_V2.context)
                 .unwrap()
                 .to_vec(),
         }
@@ -179,7 +179,7 @@ fn validity_opens_the_public_commitment() {
     let public = witness.public().unwrap();
     assert_eq!(public.value_balance, 1);
     let sighash = bytes(34);
-    let extra = ZPQ_BLAKE2_160_V0_4_0.key_digest(&wallet.public_key);
+    let extra = BONSAI_V2.key_digest(&wallet.public_key);
     let proof = validity_key()
         .prove(&witness, &wallet.trapdoor, &extra, &sighash)
         .unwrap();
@@ -189,7 +189,7 @@ fn validity_opens_the_public_commitment() {
     assert!(!validity_key().verify(&public, &wallet.commitment, &bytes(35), &proof));
 
     // A commitment to another Bonsai key does not open to the public one.
-    let other = ZPQ_BLAKE2_160_V0_4_0.key_digest(&chain.bob.public_key);
+    let other = BONSAI_V2.key_digest(&chain.bob.public_key);
     assert!(rejected(
         validity_key().prove(&witness, &wallet.trapdoor, &other, &sighash),
         |proof| validity_key().verify(&public, &wallet.commitment, &sighash, proof),

@@ -110,7 +110,7 @@ sinsemilla = { version = "0.2.1", features = ["test-dependencies"] }
 zcash_note_encryption = { version = "0.5.1", features = ["pre-zip-212"] }
 incrementalmerkletree = { version = "0.9.1", features = ["test-dependencies"] }
 shardtree = "0.8"
-zpq-blake2-160 = "=0.4.0"
+zpq-blake2-160 = { version = "=0.4.0", features = ["v2"] }
 
 [dev-dependencies.halo2_gadgets]
 version = "0.6"
@@ -176,6 +176,10 @@ harness = false
 name = "recovery"
 harness = false
 required-features = ["recovery-circuit"]
+
+# The v2 Bonsai profile (W375) is unreleased: valargroup/bonsai's branch that adds it.
+[patch.crates-io]
+zpq-blake2-160 = { git = "https://github.com/valargroup/bonsai.git", rev = "629f5ec7a2e60e9c988dbdd405c49d3b88a4c350" }
 
 [profile.release]
 debug = true

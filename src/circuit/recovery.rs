@@ -145,7 +145,7 @@ mod tree;
 pub use hardware::{
     note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, DeviceSecrets, HardwareTree,
     JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey, SoftwareKey, TreePath,
-    ValidityKey, ZPQ_BLAKE2_160_V0_4_0,
+    ValidityKey, BONSAI_V2,
 };
 pub use key_switch_authorization::{
     KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,

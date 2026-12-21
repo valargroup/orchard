@@ -51,6 +51,19 @@ pub(super) fn compile(
     hashes: &[CapturedHash],
     hash_word_budgets: [usize; 2],
 ) -> Result<(BinaryCircuit, Recipe), &'static str> {
+    compile_with(circuit, leaves, roots, hashes, hash_word_budgets, |_, _| {
+        Ok(0)
+    })
+}
+
+pub(super) fn compile_with(
+    circuit: BinaryCircuitBuilder,
+    leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
+    roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+    hashes: &[CapturedHash],
+    hash_word_budgets: [usize; 2],
+    append: impl FnOnce(&mut BinaryCircuitBuilder, &[BinaryWire]) -> Result<usize, &'static str>,
+) -> Result<(BinaryCircuit, Recipe), &'static str> {
     // Each path must bind its own leaf and root cells. The two notes can
     // have equal values, so check physical addresses before allocating wires.
     let mut cells = BTreeSet::new();
@@ -67,6 +80,7 @@ pub(super) fn compile(
         circuit: circuit.with_word_additions(0, membership_budget),
     };
     for (leaf, roots) in leaves.into_iter().zip(roots) {
+        builder.circuit.projection_boundary();
         let digest = builder.path(leaf)?;
         let digest: Vec<_> = digest.into_iter().flatten().collect();
         for (cell, bits) in roots.into_iter().zip(digest.chunks_exact(ROOT_LIMB_BITS)) {
@@ -75,13 +89,22 @@ pub(super) fn compile(
     }
     builder.circuit = builder.circuit.with_word_additions(0, prf_budget);
     let mut hash_bytes = Vec::with_capacity(hashes.len());
-    for hash in hashes {
-        hash.bind(&mut builder.circuit)?;
+    let mut sk = Vec::new();
+    for (i, hash) in hashes.iter().enumerate() {
+        builder.circuit.projection_boundary();
+        let msg = hash.bind_and_return_input(&mut builder.circuit)?;
+        if i == 0 {
+            // The first PRFexpand is sk || ASK_DOMAIN.
+            sk.extend_from_slice(&msg[..256]);
+        }
         hash_bytes.push(hash.message_bytes());
     }
+    builder.circuit.projection_boundary();
+    let extra = append(&mut builder.circuit, &sk)?;
     let circuit = builder.circuit.build();
+    let input_count = circuit.input_count() - extra;
     let recipe = Recipe {
-        input_count: circuit.input_count(),
+        input_count,
         hash_bytes,
     };
     Ok((circuit, recipe))
@@ -259,7 +282,7 @@ mod tests {
                 root_slots.push(root.iter().map(|wire| builder.circuit.wire_index(wire).unwrap()).collect::<Vec<_>>());
             }
             let circuit = builder.circuit.build();
-            let recipe = Recipe { input_count: circuit.input_count(), hash_bytes: Vec::new() };
+    let recipe = Recipe { input_count: circuit.input_count(), hash_bytes: Vec::new() };
             let expected_inputs = NOTES * (LEAF_FIELDS * CANONICAL_BITS + DEPTH * (1 + blake3::OUT_LEN * u8::BITS as usize));
             prop_assert_eq!(circuit.input_count(), expected_inputs);
             let inputs = recipe.witness_inputs(&paths, &[]).unwrap();

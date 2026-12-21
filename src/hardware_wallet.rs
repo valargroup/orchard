@@ -15,8 +15,8 @@ use crate::{
     Address, Note, NoteVersion,
 };
 
-/// Number of inputs and outputs in an IronwoodJoinSplit.
-pub(crate) const NOTES: usize = 2;
+/// The supported JoinSplit sizes: each has this many inputs and as many outputs.
+pub const JOINSPLIT_SIZES: [usize; 3] = [1, 2, 5];
 /// The byte length of an Orchard spending key.
 pub(crate) const KEY_BYTES: usize = 32;
 
@@ -275,9 +275,9 @@ pub struct JoinSplitPublic {
     /// The root of the tree that every nonzero input is in.
     pub anchor: [u8; 32],
     /// The nullifier of each input.
-    pub nullifiers: [[u8; 32]; NOTES],
+    pub nullifiers: Vec<[u8; 32]>,
     /// The extracted commitment of each output.
-    pub commitments: [[u8; 32]; NOTES],
+    pub commitments: Vec<[u8; 32]>,
     /// The value of the inputs minus the value of the outputs.
     pub value_balance: i64,
 }
@@ -288,21 +288,31 @@ pub struct JoinSplitPublic {
 pub struct JoinSplitWitness {
     pub(crate) fvk: FullViewingKey,
     pub(crate) anchor: [u8; 32],
-    pub(crate) inputs: [(Note, TreePath); NOTES],
-    pub(crate) outputs: [Note; NOTES],
+    pub(crate) inputs: Vec<(Note, TreePath)>,
+    pub(crate) outputs: Vec<Note>,
 }
 
 impl JoinSplitWitness {
     /// Spends `inputs`, each a note of `fvk` with its path to `anchor`, into a note
     /// for each of `outputs`: a recipient, a value and an `rseed`. Output `i` takes the
     /// nullifier of input `i` as its `rho`. A zero-value input may have any path,
-    /// such as the one [`Self::dummy_input`] gives.
+    /// such as the one [`Self::dummy_input`] gives. There must be as many outputs as
+    /// inputs, and that count must be one of [`JOINSPLIT_SIZES`].
     pub fn new(
         fvk: FullViewingKey,
         anchor: [u8; 32],
-        inputs: [(Note, TreePath); NOTES],
-        outputs: [(Address, u64, [u8; 32]); NOTES],
+        inputs: Vec<(Note, TreePath)>,
+        outputs: Vec<(Address, u64, [u8; 32])>,
     ) -> Result<Self, String> {
+        if inputs.len() != outputs.len() {
+            return Err("a JoinSplit has as many outputs as inputs".into());
+        }
+        if !JOINSPLIT_SIZES.contains(&inputs.len()) {
+            return Err(alloc::format!(
+                "no JoinSplit of {} notes; the sizes are {JOINSPLIT_SIZES:?}",
+                inputs.len()
+            ));
+        }
         for (note, _) in &inputs {
             if fvk.scope_for_address(&note.recipient()).is_none() {
                 return Err("an input note is not for this viewing key".into());
@@ -311,7 +321,7 @@ impl JoinSplitWitness {
                 return Err("an input note is not an Ironwood note".into());
             }
         }
-        let mut notes = Vec::with_capacity(NOTES);
+        let mut notes = Vec::with_capacity(outputs.len());
         for ((input, _), (recipient, value, rseed)) in inputs.iter().zip(outputs) {
             let rho = Rho::from_nf_old(input.nullifier(&fvk));
             let rseed = Option::from(RandomSeed::from_bytes(rseed, &rho))
@@ -330,8 +340,13 @@ impl JoinSplitWitness {
             fvk,
             anchor,
             inputs,
-            outputs: notes.try_into().expect("one output per input"),
+            outputs: notes,
         })
+    }
+
+    /// The number of inputs, which is also the number of outputs.
+    pub fn notes(&self) -> usize {
+        self.inputs.len()
     }
 
     /// A zero-value note to the default address of `fvk`, for an unused input. Its
@@ -358,13 +373,13 @@ impl JoinSplitWitness {
     }
 
     /// The notes that the JoinSplit spends.
-    pub fn input_notes(&self) -> [Note; NOTES] {
-        self.inputs.each_ref().map(|(note, _)| *note)
+    pub fn input_notes(&self) -> Vec<Note> {
+        self.inputs.iter().map(|(note, _)| *note).collect()
     }
 
     /// The notes that the JoinSplit creates.
-    pub fn output_notes(&self) -> [Note; NOTES] {
-        self.outputs
+    pub fn output_notes(&self) -> Vec<Note> {
+        self.outputs.clone()
     }
 
     /// The public inputs that a proof for this witness has, besides `SigHash` and `C`.
@@ -380,12 +395,14 @@ impl JoinSplitWitness {
             anchor: self.anchor,
             nullifiers: self
                 .inputs
-                .each_ref()
-                .map(|(note, _)| note.nullifier(&self.fvk).to_bytes()),
+                .iter()
+                .map(|(note, _)| note.nullifier(&self.fvk).to_bytes())
+                .collect(),
             commitments: self
                 .outputs
-                .each_ref()
-                .map(|note| ExtractedNoteCommitment::from(note.commitment()).to_bytes()),
+                .iter()
+                .map(|note| ExtractedNoteCommitment::from(note.commitment()).to_bytes())
+                .collect(),
             value_balance: i64::try_from(balance).map_err(|_| "value balance out of range")?,
         })
     }

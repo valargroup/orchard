@@ -16,7 +16,7 @@ use halo2_proofs::plonk::hinoki::{BinaryCircuit, BinaryCircuitBuilder, BinaryWir
 
 use super::super::{
     tree::{node_context, RecoveryPath, DEPTH, LEAF_CONTEXT, ROOT_LIMBS, ROOT_LIMB_BYTES},
-    Fp, FIELD_BYTES, NOTES,
+    Fp, FIELD_BYTES,
 };
 use super::layout::LEAF_FIELDS;
 
@@ -41,16 +41,16 @@ pub(in crate::circuit::recovery) struct Recipe {
     extra_inputs: usize,
 }
 
-/// Bind both membership paths to the field circuit, and add every delegated hash,
+/// Bind every membership path to the field circuit, and add every delegated hash,
 /// which the BLAKE2b gadget binds to the cells that it captured.
 ///
 /// The field circuit decides from the note value whether to compare each
 /// computed root with the public anchor. Both limbs of every computed root
 /// are bound even when that membership check is disabled.
-pub(super) fn compile(
+pub(super) fn compile<const N: usize>(
     circuit: BinaryCircuitBuilder,
-    leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
-    roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+    leaves: [[CellAddress; LEAF_FIELDS]; N],
+    roots: [[CellAddress; ROOT_LIMBS]; N],
     hashes: &[CapturedHash],
     hash_word_budgets: [usize; 2],
 ) -> Result<(BinaryCircuit, Recipe), &'static str> {
@@ -59,15 +59,15 @@ pub(super) fn compile(
 
 /// [`compile`], then let `extra` add gates, and inputs after the hash preimages.
 /// `extra` returns how many inputs it allocated.
-pub(in crate::circuit::recovery) fn compile_with(
+pub(in crate::circuit::recovery) fn compile_with<const N: usize>(
     circuit: BinaryCircuitBuilder,
-    leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
-    roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+    leaves: [[CellAddress; LEAF_FIELDS]; N],
+    roots: [[CellAddress; ROOT_LIMBS]; N],
     hashes: &[CapturedHash],
     hash_word_budgets: [usize; 2],
     extra: impl FnOnce(&mut BinaryCircuitBuilder) -> Result<usize, &'static str>,
 ) -> Result<(BinaryCircuit, Recipe), &'static str> {
-    // Each path must bind its own leaf and root cells. The two notes can
+    // Each path must bind its own leaf and root cells. Two notes can
     // have equal values, so check physical addresses before allocating wires.
     let mut cells = BTreeSet::new();
     if leaves
@@ -109,7 +109,7 @@ impl Recipe {
     /// Encode inputs without rebuilding, pruning, or otherwise changing gates.
     pub(super) fn witness_inputs(
         &self,
-        paths: &[RecoveryPath; NOTES],
+        paths: &[RecoveryPath],
         hash_preimages: &[Vec<u8>],
     ) -> Result<Vec<bool>, &'static str> {
         self.witness_inputs_with(paths, hash_preimages, &[])
@@ -118,7 +118,7 @@ impl Recipe {
     /// [`Self::witness_inputs`], followed by the inputs of an extension.
     pub(in crate::circuit::recovery) fn witness_inputs_with(
         &self,
-        paths: &[RecoveryPath; NOTES],
+        paths: &[RecoveryPath],
         hash_preimages: &[Vec<u8>],
         extra: &[bool],
     ) -> Result<Vec<bool>, &'static str> {
@@ -248,6 +248,7 @@ mod tests {
     use ff::FromUniformBytes;
     use proptest::prelude::*;
 
+    use super::super::super::PINNED_NOTES;
     use super::*;
 
     /// A complete depth-32 binary path is expensive; sample two distinct witnesses.
@@ -264,11 +265,11 @@ mod tests {
 
         #[test]
         fn membership_matches_native_and_rejects_noncanonical_leaves(
-            fields in any::<[[[u8; UNIFORM_FIELD_BYTES]; LEAF_FIELDS]; NOTES]>(),
-            siblings in any::<[[[u8; blake3::OUT_LEN]; DEPTH]; NOTES]>(),
-            positions in any::<[u32; NOTES]>(),
+            fields in any::<[[[u8; UNIFORM_FIELD_BYTES]; LEAF_FIELDS]; PINNED_NOTES]>(),
+            siblings in any::<[[[u8; blake3::OUT_LEN]; DEPTH]; PINNED_NOTES]>(),
+            positions in any::<[u32; PINNED_NOTES]>(),
         ) {
-            let paths = array::from_fn(|note| RecoveryPath {
+            let paths: [_; PINNED_NOTES] = array::from_fn(|note| RecoveryPath {
                 leaf: {
                     let mut encoded = [0; blake3::BLOCK_LEN];
                     for (output, random) in encoded.chunks_exact_mut(FIELD_BYTES).zip(&fields[note]) {
@@ -281,7 +282,7 @@ mod tests {
             });
             let mut builder = Builder { circuit: BinaryCircuitBuilder::new() };
             let mut root_slots = Vec::new();
-            for note in 0..NOTES {
+            for note in 0..PINNED_NOTES {
                 let cells = array::from_fn(|coordinate| (LEAF_COLUMN, note * LEAF_FIELDS + coordinate));
                 let root = builder.path(cells).unwrap();
                 let root: Vec<_> = root.into_iter().flatten().collect();
@@ -292,7 +293,7 @@ mod tests {
             }
             let circuit = builder.circuit.build();
             let recipe = Recipe { input_count: circuit.input_count(), hash_bytes: Vec::new(), extra_inputs: 0 };
-            let expected_inputs = NOTES * (LEAF_FIELDS * CANONICAL_BITS + DEPTH * (1 + blake3::OUT_LEN * u8::BITS as usize));
+            let expected_inputs = PINNED_NOTES * (LEAF_FIELDS * CANONICAL_BITS + DEPTH * (1 + blake3::OUT_LEN * u8::BITS as usize));
             prop_assert_eq!(circuit.input_count(), expected_inputs);
             let inputs = recipe.witness_inputs(&paths, &[]).unwrap();
             let bits = circuit.evaluate(&inputs).unwrap();

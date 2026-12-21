@@ -45,7 +45,7 @@ use halo2_proofs::{
 
 pub use crate::hardware_wallet::{
     BonsaiProfile, DeviceSecrets, JoinSplitPublic, JoinSplitWitness, PaymentAuthorization,
-    TreePath, BONSAI_V2,
+    TreePath, BONSAI_V2, JOINSPLIT_SIZES,
 };
 use crate::{
     hardware_wallet::{BONSAI_KEY_ID_PERSONALIZATION, COMMITMENT_DOMAIN},
@@ -61,15 +61,15 @@ use super::{
     proof::{
         self,
         binary::{self, Recipe},
-        instance_refs, instance_shape_with,
+        distinct_nullifiers, instance_refs, instance_shape_with,
         layout::Layout,
         preimages::{self, known, note_calls, prf},
         RecoveryKey, PROFILE, RECOVERY_HASH_WORD_BUDGETS,
     },
+    row_log,
     tree::{LegacyLeaf, RecoveryAnchor, RecoveryPath},
     viewing_keys, Cell, Config, Fp, InputNote, Instance, IronwoodJoinSplit, OutputNote, Scalar,
-    COMMITMENT_ROW, FIELD_BYTES, FIELD_WORDS, NOTES, NULLIFIER_ROW, PRIMARY_COLUMN, ROOT_LIMBS,
-    ROOT_ROW, ROW_LOG, SIGHASH_WORDS,
+    FIELD_BYTES, FIELD_WORDS, ROOT_LIMBS, ROOT_ROW, SIGHASH_WORDS,
 };
 
 mod bonsai;
@@ -90,27 +90,62 @@ const HARDWARE_REGION: &str = "hardware wallet bindings";
 const PAYMENT_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-payment/native-pallas/v1";
 /// Separates the validity statement's transcripts.
 const VALIDITY_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-validity/native-pallas/v1";
+/// The error of a key asked for a size that is not one of [`JOINSPLIT_SIZES`].
+const UNSUPPORTED_SIZE: &str = "no JoinSplit circuit of this size";
+/// The error of a witness whose size differs from the key's.
+const SIZE_MISMATCH: &str = "the witness and the key differ in size";
+
+/// Evaluates `$body` with the constant `$n` set to `$notes`, so that `$body` can
+/// name the circuit of that size, or `$unsupported` if no circuit has that size.
+macro_rules! with_size {
+    ($notes:expr, $unsupported:expr, |$n:ident| $body:expr) => {
+        match $notes {
+            notes if notes == JOINSPLIT_SIZES[0] => {
+                const $n: usize = JOINSPLIT_SIZES[0];
+                $body
+            }
+            notes if notes == JOINSPLIT_SIZES[1] => {
+                const $n: usize = JOINSPLIT_SIZES[1];
+                $body
+            }
+            notes if notes == JOINSPLIT_SIZES[2] => {
+                const $n: usize = JOINSPLIT_SIZES[2];
+                $body
+            }
+            _ => $unsupported,
+        }
+    };
+}
+// `with_size!` has an arm for each size.
+const _: () = assert!(JOINSPLIT_SIZES.len() == 3);
 
 impl JoinSplitPublic {
-    /// The public columns, or `None` if a nullifier or commitment does not encode a
+    /// The public columns of a JoinSplit of `notes` inputs and outputs, or `None`
+    /// if it has another size, or a nullifier or commitment does not encode a
     /// field element.
     fn instances(
         &self,
+        notes: usize,
         sighash: &[u8; 32],
         commitment: Option<&KeyCommitment>,
     ) -> Option<Vec<Vec<Fp>>> {
+        if self.nullifiers.len() != notes || self.commitments.len() != notes {
+            return None;
+        }
         let nullifiers = self
             .nullifiers
-            .each_ref()
-            .map(|bytes| Option::from(Nullifier::from_bytes(bytes)));
+            .iter()
+            .map(|bytes| Option::from(Nullifier::from_bytes(bytes)))
+            .collect::<Option<_>>()?;
         let commitments = self
             .commitments
-            .each_ref()
-            .map(|bytes| Option::from(ExtractedNoteCommitment::from_bytes(bytes)));
+            .iter()
+            .map(|bytes| Option::from(ExtractedNoteCommitment::from_bytes(bytes)))
+            .collect::<Option<_>>()?;
         let mut columns = Instance {
             anchor: RecoveryAnchor { root: self.anchor },
-            nullifiers: [nullifiers[0]?, nullifiers[1]?],
-            commitments: [commitments[0]?, commitments[1]?],
+            nullifiers,
+            commitments,
             sighash: *sighash,
             value_balance: ValueSum::from_raw(self.value_balance),
         }
@@ -131,43 +166,54 @@ impl JoinSplitPublic {
 }
 
 impl JoinSplitWitness {
-    /// The circuit with this witness.
-    fn circuit<const PAYMENT: bool>(&self) -> HardwareJoinSplit<PAYMENT> {
+    /// The circuit with this witness, or an error unless it has `N` inputs.
+    fn circuit<const N: usize, const PAYMENT: bool>(
+        &self,
+    ) -> Result<HardwareJoinSplit<N, PAYMENT>, String> {
         let keys = self.fvk.to_bytes();
         let keys = keys.as_chunks::<FIELD_BYTES>().0;
-        let (inputs, outputs) = self.notes();
-        HardwareJoinSplit {
+        let (inputs, outputs) = self.circuit_notes()?;
+        Ok(HardwareJoinSplit {
             keys: Value::known([keys[0], keys[1], keys[2]]),
             inputs,
             outputs,
-        }
+        })
     }
 
-    /// The private inputs of every note, as both forms of the circuit take them.
-    fn notes(&self) -> ([InputNote; NOTES], [OutputNote; NOTES]) {
-        (
-            self.inputs.each_ref().map(|(note, path)| InputNote {
-                note: Value::known(*note),
-                g_d: Value::known(note.recipient().g_d().to_affine()),
-                path: Some(RecoveryPath {
-                    leaf: LegacyLeaf::from(note).encoded(),
-                    siblings: path.siblings,
-                    position: path.position,
-                }),
-                scope: Value::known(
-                    self.fvk
-                        .scope_for_address(&note.recipient())
-                        .expect("checked in new"),
-                ),
+    /// The private inputs of every note, as both forms of the circuit take them,
+    /// or an error unless the witness has `N` inputs.
+    fn circuit_notes<const N: usize>(&self) -> Result<([InputNote; N], [OutputNote; N]), String> {
+        let inputs = self.inputs.iter().map(|(note, path)| InputNote {
+            note: Value::known(*note),
+            g_d: Value::known(note.recipient().g_d().to_affine()),
+            path: Some(RecoveryPath {
+                leaf: LegacyLeaf::from(note).encoded(),
+                siblings: path.siblings,
+                position: path.position,
             }),
-            self.outputs.each_ref().map(|note| OutputNote {
-                g_d: Value::known(note.recipient().g_d().to_affine()),
-                pk_d: Value::known(note.recipient().pk_d().inner().to_affine()),
-                value: Value::known(note.value()),
-                rho: Value::known(note.rho()),
-                rseed: Value::known(*note.rseed()),
-            }),
-        )
+            scope: Value::known(
+                self.fvk
+                    .scope_for_address(&note.recipient())
+                    .expect("checked in new"),
+            ),
+        });
+        let outputs = self.outputs.iter().map(|note| OutputNote {
+            g_d: Value::known(note.recipient().g_d().to_affine()),
+            pk_d: Value::known(note.recipient().pk_d().inner().to_affine()),
+            value: Value::known(note.value()),
+            rho: Value::known(note.rho()),
+            rseed: Value::known(*note.rseed()),
+        });
+        Ok((
+            inputs
+                .collect::<Vec<_>>()
+                .try_into()
+                .map_err(|_| SIZE_MISMATCH)?,
+            outputs
+                .collect::<Vec<_>>()
+                .try_into()
+                .map_err(|_| SIZE_MISMATCH)?,
+        ))
     }
 }
 
@@ -176,13 +222,22 @@ impl JoinSplitWitness {
 pub struct ValidityKey(CompiledKey);
 
 impl ValidityKey {
-    /// Compiles the statement.
-    pub fn new() -> Result<Self, String> {
-        CompiledKey::new::<false>().map(Self)
+    /// Compiles the statement for a JoinSplit of `notes` inputs and outputs, one
+    /// of [`JOINSPLIT_SIZES`].
+    pub fn new(notes: usize) -> Result<Self, String> {
+        with_size!(notes, Err(UNSUPPORTED_SIZE.into()), |N| {
+            CompiledKey::new::<N, false>().map(Self)
+        })
+    }
+
+    /// The number of inputs, and of outputs, of the JoinSplits that the key proves.
+    pub fn notes(&self) -> usize {
+        self.0.notes
     }
 
     /// Proves the JoinSplit of `witness` over `sighash`, opening
-    /// `C = KeyCommitment::derive(fvk, extra, trapdoor)`.
+    /// `C = KeyCommitment::derive(fvk, extra, trapdoor)`. Fails unless the
+    /// witness has the key's size.
     pub fn prove(
         &self,
         witness: &JoinSplitWitness,
@@ -193,7 +248,7 @@ impl ValidityKey {
         let commitment = KeyCommitment::derive(&witness.fvk, extra, trapdoor);
         let instances = witness
             .public()?
-            .instances(sighash, Some(&commitment))
+            .instances(self.notes(), sighash, Some(&commitment))
             .ok_or("invalid public inputs")?;
         let keys = witness.fvk.to_bytes();
         let gates = gates::Witness {
@@ -203,12 +258,14 @@ impl ValidityKey {
                 extra: &extra.to_bytes(),
             },
         };
-        self.0
-            .prove(&witness.circuit::<false>(), &instances, &gates)
+        with_size!(self.notes(), Err(UNSUPPORTED_SIZE.into()), |N| {
+            self.0
+                .prove(&witness.circuit::<N, false>()?, &instances, &gates)
+        })
     }
 
     /// Returns whether `proof` proves a JoinSplit with these public inputs whose keys
-    /// open `commitment`.
+    /// open `commitment`. Public inputs of another size are rejected.
     pub fn verify(
         &self,
         public: &JoinSplitPublic,
@@ -217,7 +274,7 @@ impl ValidityKey {
         proof: &[u8],
     ) -> bool {
         public
-            .instances(sighash, Some(commitment))
+            .instances(self.notes(), sighash, Some(commitment))
             .is_some_and(|instances| self.0.verify(&instances, proof))
     }
 
@@ -235,20 +292,28 @@ pub struct PaymentKey {
 }
 
 impl PaymentKey {
-    /// Compiles the statement for `profile`.
-    pub fn new(profile: BonsaiProfile) -> Result<Self, String> {
+    /// Compiles the statement for `profile` and a JoinSplit of `notes` inputs and
+    /// outputs, one of [`JOINSPLIT_SIZES`].
+    pub fn new(profile: BonsaiProfile, notes: usize) -> Result<Self, String> {
         if profile != BONSAI_V2 {
             return Err(alloc::format!(
                 "no gates for the Bonsai profile {}",
                 profile.name
             ));
         }
-        CompiledKey::new::<true>().map(|key| Self { key, profile })
+        with_size!(notes, Err(UNSUPPORTED_SIZE.into()), |N| {
+            CompiledKey::new::<N, true>().map(|key| Self { key, profile })
+        })
+    }
+
+    /// The number of inputs, and of outputs, of the JoinSplits that the key proves.
+    pub fn notes(&self) -> usize {
+        self.key.notes
     }
 
     /// Proves the JoinSplit of `witness` over `sighash`, with `authorization` from the
     /// device whose key commitment, under `trapdoor`, has its registration leaf at
-    /// `registration`.
+    /// `registration`. Fails unless the witness has the key's size.
     pub fn prove(
         &self,
         witness: &JoinSplitWitness,
@@ -259,7 +324,7 @@ impl PaymentKey {
     ) -> Result<Vec<u8>, String> {
         let instances = witness
             .public()?
-            .instances(sighash, None)
+            .instances(self.notes(), sighash, None)
             .ok_or("invalid public inputs")?;
         let keys = witness.fvk.to_bytes();
         let gates = gates::Witness {
@@ -272,15 +337,18 @@ impl PaymentKey {
                 signature: &authorization.signature,
             },
         };
-        self.key
-            .prove(&witness.circuit::<true>(), &instances, &gates)
+        with_size!(self.notes(), Err(UNSUPPORTED_SIZE.into()), |N| {
+            self.key
+                .prove(&witness.circuit::<N, true>()?, &instances, &gates)
+        })
     }
 
     /// Returns whether `proof` proves a JoinSplit with these public inputs, signed
-    /// over `sighash` by a registered Bonsai key.
+    /// over `sighash` by a registered Bonsai key. Public inputs of another size are
+    /// rejected.
     pub fn verify(&self, public: &JoinSplitPublic, sighash: &[u8; 32], proof: &[u8]) -> bool {
         public
-            .instances(sighash, None)
+            .instances(self.notes(), sighash, None)
             .is_some_and(|instances| self.key.verify(&instances, proof))
     }
 
@@ -296,34 +364,43 @@ impl PaymentKey {
 }
 
 /// The compiled spending-key form of the JoinSplit, which a software wallet proves:
-/// the circuit derives every key from `sk`. It is the pinned Recovery key.
+/// the circuit derives every key from `sk`. Its two-note form is the pinned
+/// Recovery key.
 #[derive(Debug)]
 pub struct SoftwareKey(RecoveryKey);
 
 impl SoftwareKey {
-    /// Compiles the statement. Fails if the key differs from the pinned digest.
-    pub fn new() -> Result<Self, String> {
-        let empty = IronwoodJoinSplit::<true> {
-            sk: Value::unknown(),
-            inputs: core::array::from_fn(|_| InputNote {
-                note: Value::unknown(),
-                g_d: Value::unknown(),
-                path: None,
-                scope: Value::unknown(),
-            }),
-            outputs: core::array::from_fn(|_| OutputNote {
-                g_d: Value::unknown(),
-                pk_d: Value::unknown(),
-                value: Value::unknown(),
-                rho: Value::unknown(),
-                rseed: Value::unknown(),
-            }),
-        };
-        RecoveryKey::from_circuit(&empty).map(Self)
+    /// Compiles the statement for a JoinSplit of `notes` inputs and outputs, one of
+    /// [`JOINSPLIT_SIZES`]. Fails if the two-note key differs from the pinned digest.
+    pub fn new(notes: usize) -> Result<Self, String> {
+        with_size!(notes, Err(UNSUPPORTED_SIZE.into()), |N| {
+            let empty = IronwoodJoinSplit::<N, true> {
+                sk: Value::unknown(),
+                inputs: core::array::from_fn(|_| InputNote {
+                    note: Value::unknown(),
+                    g_d: Value::unknown(),
+                    path: None,
+                    scope: Value::unknown(),
+                }),
+                outputs: core::array::from_fn(|_| OutputNote {
+                    g_d: Value::unknown(),
+                    pk_d: Value::unknown(),
+                    value: Value::unknown(),
+                    rho: Value::unknown(),
+                    rseed: Value::unknown(),
+                }),
+            };
+            RecoveryKey::from_circuit(&empty).map(Self)
+        })
+    }
+
+    /// The number of inputs, and of outputs, of the JoinSplits that the key proves.
+    pub fn notes(&self) -> usize {
+        self.0.notes()
     }
 
     /// Proves the JoinSplit of `witness`, whose viewing key must be the one of `sk`,
-    /// over `sighash`.
+    /// over `sighash`. Fails unless the witness has the key's size.
     pub fn prove(
         &self,
         sk: &SpendingKey,
@@ -335,28 +412,32 @@ impl SoftwareKey {
         }
         let instances = witness
             .public()?
-            .instances(sighash, None)
+            .instances(self.notes(), sighash, None)
             .ok_or("invalid public inputs")?;
-        let (inputs, outputs) = witness.notes();
-        let circuit = IronwoodJoinSplit::<true> {
-            sk: Value::known(sk.clone()),
-            inputs,
-            outputs,
-        };
-        let paths = proof::paths(&circuit)?;
-        self.0
-            .prove_with_paths(&circuit, &instance_refs(&instances), &paths)
-            .map(|proof| proof.to_bytes())
+        with_size!(self.notes(), Err(UNSUPPORTED_SIZE.into()), |N| {
+            let (inputs, outputs) = witness.circuit_notes::<N>()?;
+            let circuit = IronwoodJoinSplit::<N, true> {
+                sk: Value::known(sk.clone()),
+                inputs,
+                outputs,
+            };
+            let paths = proof::paths(&circuit)?;
+            self.0
+                .prove_with_paths(&circuit, &instance_refs(&instances), &paths)
+                .map(|proof| proof.to_bytes())
+        })
     }
 
     /// Returns whether `proof` proves a JoinSplit with these public inputs over
-    /// `sighash`.
+    /// `sighash`. Public inputs of another size are rejected.
     pub fn verify(&self, public: &JoinSplitPublic, sighash: &[u8; 32], proof: &[u8]) -> bool {
-        public.instances(sighash, None).is_some_and(|instances| {
-            self.0
-                .decode_proof(&instances, proof)
-                .is_some_and(|proof| self.0.verify_instances(&instances, &proof))
-        })
+        public
+            .instances(self.notes(), sighash, None)
+            .is_some_and(|instances| {
+                self.0
+                    .decode_proof(&instances, proof)
+                    .is_some_and(|proof| self.0.verify_instances(&instances, &proof))
+            })
     }
 
     /// The digest of the compiled key.
@@ -370,14 +451,16 @@ impl SoftwareKey {
 struct CompiledKey {
     key: HinokiKey,
     recipe: Recipe,
+    /// The number of inputs, and of outputs.
+    notes: usize,
 }
 
 impl CompiledKey {
-    /// Compile the statement of the mode `PAYMENT`.
-    fn new<const PAYMENT: bool>() -> Result<Self, String> {
-        let circuit = HardwareJoinSplit::<PAYMENT>::empty();
-        let config = HardwareJoinSplit::<PAYMENT>::configure(&mut ConstraintSystem::default());
-        let lengths = &preimages::lengths()[preimages::SPENDING_KEY_CALLS..];
+    /// Compile the statement of the mode `PAYMENT` with `N` inputs and outputs.
+    fn new<const N: usize, const PAYMENT: bool>() -> Result<Self, String> {
+        let circuit = HardwareJoinSplit::<N, PAYMENT>::empty();
+        let config = HardwareJoinSplit::<N, PAYMENT>::configure(&mut ConstraintSystem::default());
+        let lengths = &preimages::lengths(N)[preimages::SPENDING_KEY_CALLS..];
         let (layout, cells) = Layout::discover(
             &circuit,
             &config.base,
@@ -401,24 +484,28 @@ impl CompiledKey {
             ]);
         }
         let key = HinokiKey::from_circuit_with_separated_binary(
-            ROW_LOG,
+            row_log(N),
             &circuit,
             if PAYMENT {
                 PAYMENT_DOMAIN
             } else {
                 VALIDITY_DOMAIN
             },
-            Some(instance_shape_with(extra)),
+            Some(instance_shape_with(N, extra)),
             binary,
             PROFILE,
         )?;
-        Ok(Self { key, recipe })
+        Ok(Self {
+            key,
+            recipe,
+            notes: N,
+        })
     }
 
     /// Prove `circuit` with its hash preimages and paths, and the gates' inputs.
-    fn prove<const PAYMENT: bool>(
+    fn prove<const N: usize, const PAYMENT: bool>(
         &self,
-        circuit: &HardwareJoinSplit<PAYMENT>,
+        circuit: &HardwareJoinSplit<N, PAYMENT>,
         instances: &[Vec<Fp>],
         gates: &gates::Witness<'_>,
     ) -> Result<Vec<u8>, String> {
@@ -451,13 +538,7 @@ impl CompiledKey {
     /// Check the shape of the public columns, and that the nullifiers differ, which
     /// the recovery statement leaves to its verifier.
     fn accepts(&self, instances: &[&[Fp]]) -> bool {
-        let Some([first, second]) = instances
-            .get(PRIMARY_COLUMN)
-            .and_then(|column| column.get(NULLIFIER_ROW..COMMITMENT_ROW))
-        else {
-            return false;
-        };
-        first != second && self.key.accepts_instance(instances)
+        distinct_nullifiers(instances, self.notes) && self.key.accepts_instance(instances)
     }
 }
 
@@ -495,15 +576,16 @@ fn split_cells<const PAYMENT: bool>(
     })
 }
 
-/// The hardware-wallet JoinSplit, with its private inputs.
-struct HardwareJoinSplit<const PAYMENT: bool> {
+/// The hardware-wallet JoinSplit with `N` inputs and `N` outputs, with its private
+/// inputs.
+struct HardwareJoinSplit<const N: usize, const PAYMENT: bool> {
     /// `ak`, `nk` and `rivk_ext`, as [`FullViewingKey::to_bytes`] encodes them.
     keys: Value<[[u8; FIELD_BYTES]; 3]>,
-    inputs: [InputNote; NOTES],
-    outputs: [OutputNote; NOTES],
+    inputs: [InputNote; N],
+    outputs: [OutputNote; N],
 }
 
-impl<const PAYMENT: bool> HardwareJoinSplit<PAYMENT> {
+impl<const N: usize, const PAYMENT: bool> HardwareJoinSplit<N, PAYMENT> {
     /// The circuit without witnesses, for compiling keys.
     fn empty() -> Self {
         Self {
@@ -528,7 +610,7 @@ impl<const PAYMENT: bool> HardwareJoinSplit<PAYMENT> {
     /// internal `rivk`, then the recovery statement's calls for each note.
     fn preimages(&self) -> Result<Vec<Vec<u8>>, &'static str> {
         let [ak, nk, rivk] = known(self.keys)?;
-        let mut preimages = Vec::with_capacity(1 + 4 * NOTES);
+        let mut preimages = Vec::with_capacity(1 + 4 * N);
         preimages.push(prf(&rivk, INTERNAL_RIVK_DOMAIN, &[&ak, &nk]));
         preimages.extend(note_calls(&self.inputs, &self.outputs)?);
         Ok(preimages)
@@ -537,16 +619,16 @@ impl<const PAYMENT: bool> HardwareJoinSplit<PAYMENT> {
 
 /// The recovery configuration, and the cells for the binary gates.
 #[derive(Clone)]
-struct HardwareConfig {
-    base: Config,
+struct HardwareConfig<const N: usize> {
+    base: Config<N>,
     /// Every cell of this column is bound to the binary gates.
     bindings: Column<Advice>,
     /// The words of `C`, in the validity mode.
     commitment: Option<Column<InstanceColumn>>,
 }
 
-impl<const PAYMENT: bool> Circuit<Fp> for HardwareJoinSplit<PAYMENT> {
-    type Config = HardwareConfig;
+impl<const N: usize, const PAYMENT: bool> Circuit<Fp> for HardwareJoinSplit<N, PAYMENT> {
+    type Config = HardwareConfig<N>;
     type FloorPlanner = SimpleFloorPlanner;
 
     fn without_witnesses(&self) -> Self {
@@ -594,8 +676,8 @@ impl<const PAYMENT: bool> Circuit<Fp> for HardwareJoinSplit<PAYMENT> {
 
 /// Witness `ak`, `nk` and `rivk_ext` as canonical words, and derive `nk` and the
 /// incoming viewing keys from them. Returns those and the twelve key words.
-fn witness_keys(
-    config: &Config,
+fn witness_keys<const N: usize>(
+    config: &Config<N>,
     mut layouter: impl Layouter<Fp>,
     keys: Value<[[u8; FIELD_BYTES]; 3]>,
 ) -> Result<(Cell, [Cell; 2], Vec<CheckedWord>), Error> {
@@ -627,8 +709,8 @@ fn witness_keys(
 /// Assign the cells that the binary gates bind: the key words, then in the
 /// validity mode the words of `C`, and in the payment mode the anchor limbs, the
 /// `SigHash` words and a constant zero for the signature check.
-fn bind_cells(
-    config: &HardwareConfig,
+fn bind_cells<const N: usize>(
+    config: &HardwareConfig<N>,
     mut layouter: impl Layouter<Fp>,
     keys: &[CheckedWord],
 ) -> Result<(), Error> {

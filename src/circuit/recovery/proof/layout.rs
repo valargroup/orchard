@@ -13,28 +13,30 @@ use halo2_proofs::plonk::{
 };
 
 use super::super::{
-    payment::LEAF_REGION, Config, Fp, IronwoodJoinSplit, NOTES, PRF_EXPAND_PERSONALIZATION,
-    ROOT_LIMBS, ROOT_REGION, ROW_LOG,
+    payment::LEAF_REGION, row_log, Config, Fp, IronwoodJoinSplit, PRF_EXPAND_PERSONALIZATION,
+    ROOT_LIMBS, ROOT_REGION,
 };
 use super::preimages;
 
 /// Each membership leaf hashes the commitment and rho.
 pub(in crate::circuit::recovery) const LEAF_FIELDS: usize = 2;
 
+/// The cells of a JoinSplit with `N` inputs and `N` outputs that the binary
+/// circuit binds.
 #[derive(Debug)]
-pub(in crate::circuit::recovery) struct Layout {
-    pub(in crate::circuit::recovery) leaves: [[CellAddress; LEAF_FIELDS]; NOTES],
-    pub(in crate::circuit::recovery) roots: [[CellAddress; ROOT_LIMBS]; NOTES],
+pub(in crate::circuit::recovery) struct Layout<const N: usize> {
+    pub(in crate::circuit::recovery) leaves: [[CellAddress; LEAF_FIELDS]; N],
+    pub(in crate::circuit::recovery) roots: [[CellAddress; ROOT_LIMBS]; N],
     /// Every delegated BLAKE2b call, in synthesis order.
     pub(in crate::circuit::recovery) hashes: Vec<CapturedHash>,
 }
 
-impl Layout {
+impl<const N: usize> Layout<N> {
     pub(super) fn from_circuit<const BINARY_BLAKE2B: bool>(
-        circuit: &IronwoodJoinSplit<BINARY_BLAKE2B>,
+        circuit: &IronwoodJoinSplit<N, BINARY_BLAKE2B>,
     ) -> Result<Self, String> {
-        let config = Config::configure::<BINARY_BLAKE2B>(&mut ConstraintSystem::default());
-        let lengths = preimages::lengths();
+        let config = Config::<N>::configure::<BINARY_BLAKE2B>(&mut ConstraintSystem::default());
+        let lengths = preimages::lengths(N);
         let (layout, _) = Self::discover(
             circuit,
             &config,
@@ -50,7 +52,7 @@ impl Layout {
     /// column, sorted by row.
     pub(in crate::circuit::recovery) fn discover<C: Circuit<Fp>>(
         circuit: &C,
-        config: &Config,
+        config: &Config<N>,
         hash_lengths: Option<&[usize]>,
         extra: Option<(&str, Column<Advice>)>,
     ) -> Result<(Self, Vec<CellAddress>), String> {
@@ -61,7 +63,7 @@ impl Layout {
         let mut leaves = BTreeMap::<_, Vec<CellAddress>>::new();
         let mut roots = BTreeMap::<_, Vec<CellAddress>>::new();
         let mut extra_cells = Vec::new();
-        let synthesized = CircuitLayout::from_circuit(ROW_LOG, circuit, |region, name, cell| {
+        let synthesized = CircuitLayout::from_circuit(row_log(N), circuit, |region, name, cell| {
             if name == LEAF_REGION {
                 leaves.entry(region).or_default().push(cell);
             } else if name == ROOT_REGION {
@@ -96,7 +98,7 @@ impl Layout {
             extra_cells.sort_unstable_by_key(|&(_, row)| row);
         }
 
-        let leaves: [[CellAddress; LEAF_FIELDS]; NOTES] = leaves
+        let leaves: [[CellAddress; LEAF_FIELDS]; N] = leaves
             .into_values()
             .map(|mut cells| {
                 cells.sort_unstable_by_key(|&(_, row)| row);
@@ -108,7 +110,7 @@ impl Layout {
             .try_into()
             .map_err(|_| String::from("expected one recovery leaf per input"))?;
 
-        let roots: [[CellAddress; ROOT_LIMBS]; NOTES] = roots
+        let roots: [[CellAddress; ROOT_LIMBS]; N] = roots
             .into_values()
             .map(|mut cells| {
                 cells.sort_unstable_by_key(|&(_, row)| row);

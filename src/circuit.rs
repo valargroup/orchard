@@ -1437,7 +1437,7 @@ pub mod hardware_wallet {
     pub use super::recovery::{
         note_leaf, note_leaf_of_bytes, registration_leaf, BonsaiProfile, DeviceSecrets,
         HardwareTree, JoinSplitPublic, JoinSplitWitness, PaymentAuthorization, PaymentKey,
-        SoftwareKey, TreePath, ValidityKey, BONSAI_V2,
+        SoftwareKey, TreePath, ValidityKey, BONSAI_V2, JOINSPLIT_SIZES,
     };
 }
 

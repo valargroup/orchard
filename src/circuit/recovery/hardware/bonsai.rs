@@ -16,36 +16,17 @@ use halo2_proofs::plonk::hinoki::{BinaryCircuitBuilder as Builder, BinaryWire as
 
 use blake2::{add, hash, initial, lit as number, seeded, State};
 
-/// Bits of a node: an 18-byte public seed, root, chain value or path sibling.
-const NODE: usize = 8 * 18;
-/// FORS openings, each a secret and a path of this height.
-const FORS_TREES: usize = 18;
-const FORS_HEIGHT: usize = 10;
+pub(crate) use crate::hardware_wallet::{
+    CHAINS, CONTEXT, COUNTER, FORS_HEIGHT, FORS_TREES, HEIGHTS, NODE, PUBLIC_KEY_BYTES,
+    SIGNATURE_BYTES, TOTAL_HEIGHT,
+};
+
 /// Bits of the message digest after the position that must be zero.
 const GRIND_BITS: usize = 6;
-/// Hypertree layer heights, bottom first.
-const HEIGHTS: [usize; 2] = [9, 11];
-const TOTAL_HEIGHT: usize = 9 + 11;
-/// One base-2 chain per bit of a node.
-const CHAINS: usize = NODE;
 /// The number of one digits a one-time signature must have.
 const DIGIT_SUM: usize = 91;
 /// Chains with a zero digit, each of which takes one hash.
 const STEPS: usize = CHAINS - DIGIT_SUM;
-/// Bits of the counter in front of each one-time signature.
-const COUNTER: usize = 32;
-/// Bonsai public key bytes: the public seed and the root.
-pub(crate) const PUBLIC_KEY_BYTES: usize = 2 * NODE / 8;
-/// Bonsai signature bytes: the randomizer, FORS, then a one-time signature and a path
-/// for each layer.
-pub(crate) const SIGNATURE_BYTES: usize = (NODE
-    + FORS_TREES * (1 + FORS_HEIGHT) * NODE
-    + HEIGHTS.len() * (COUNTER + CHAINS * NODE)
-    + TOTAL_HEIGHT * NODE)
-    / 8;
-/// The signing context of a hardware-wallet payment. The device signs `SigHash`
-/// under it, and the circuit rebuilds the same message. Demo value, not assigned.
-pub(crate) const CONTEXT: &[u8] = b"Zcash Ironwood HW spend";
 type Bits = Vec<Wire>;
 type Index = [Wire; 32];
 

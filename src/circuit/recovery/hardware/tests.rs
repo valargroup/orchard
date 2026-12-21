@@ -3,7 +3,11 @@ use std::sync::OnceLock;
 use zpq_blake2_160::{v2::SigningKey, KeyMode};
 
 use super::*;
-use crate::keys::{Scope, SpendingKey};
+use crate::{
+    keys::{Scope, SpendingKey},
+    value::NoteValue,
+    Note, NoteVersion,
+};
 
 /// Compile each statement once for every test.
 fn validity_key() -> &'static ValidityKey {

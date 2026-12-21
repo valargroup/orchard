@@ -35,6 +35,8 @@ pub mod circuit;
 mod constants;
 #[cfg(feature = "unstable-voting-circuits")]
 pub mod constants;
+#[cfg(feature = "hardware-wallet")]
+pub mod hardware_wallet;
 pub mod keys;
 pub mod note;
 pub mod note_encryption;

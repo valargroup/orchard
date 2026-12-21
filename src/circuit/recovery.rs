@@ -162,10 +162,7 @@ const WORD_BYTES: usize = size_of::<u64>();
 const FIELD_WORDS: usize = FIELD_BYTES / WORD_BYTES;
 const WORD_BITS: usize = u64::BITS as usize;
 
-/// Number of inputs and outputs in an IronwoodJoinSplit.
-const NOTES: usize = 2;
-/// The byte length of an Orchard spending key.
-const KEY_BYTES: usize = 32;
+use crate::hardware_wallet::{KEY_BYTES, NOTES};
 /// Circuit domain size for the BLAKE2b layout with one lane per note.
 const ROW_LOG: u32 = 16;
 

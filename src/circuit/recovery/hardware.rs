@@ -43,18 +43,20 @@ use halo2_proofs::{
     },
 };
 
+pub use crate::hardware_wallet::{
+    BonsaiProfile, DeviceSecrets, JoinSplitPublic, JoinSplitWitness, PaymentAuthorization,
+    TreePath, BONSAI_V2,
+};
 use crate::{
+    hardware_wallet::{BONSAI_KEY_ID_PERSONALIZATION, COMMITMENT_DOMAIN},
     keys::{FullViewingKey, SpendingKey},
-    note::{ExtractedNoteCommitment, Nullifier, RandomSeed, Rho, PRF_EXPAND_PERSONALIZATION},
-    value::{NoteValue, ValueSum},
-    Address, Note, NoteVersion,
+    note::{ExtractedNoteCommitment, Nullifier},
+    value::ValueSum,
 };
 
 use super::{
     join_split,
-    key_switch_authorization::{
-        KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, COMMITMENT_DOMAIN,
-    },
+    key_switch_authorization::{KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor},
     prf_expand::INTERNAL_RIVK_DOMAIN,
     proof::{
         self,
@@ -76,10 +78,8 @@ mod gates;
 mod tests;
 mod tree;
 
-pub use tree::{note_leaf, note_leaf_of_bytes, registration_leaf, HardwareTree, TreePath};
+pub use tree::{note_leaf, note_leaf_of_bytes, registration_leaf, HardwareTree};
 
-/// The personalization of the BLAKE2b-512 digest whose first 32 bytes are `k`.
-const BONSAI_KEY_ID_PERSONALIZATION: &[u8; 16] = b"ZcashBonsaiKeyID";
 /// `ak`, `nk` and `rivk_ext`, four 64-bit words each.
 const KEY_WORDS: usize = 3 * FIELD_WORDS;
 /// `C` is a BLAKE2b-512 digest, public as eight 64-bit words.
@@ -90,104 +90,6 @@ const HARDWARE_REGION: &str = "hardware wallet bindings";
 const PAYMENT_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-payment/native-pallas/v1";
 /// Separates the validity statement's transcripts.
 const VALIDITY_DOMAIN: &[u8] = b"zcash/ironwood-hw-joinsplit-validity/native-pallas/v1";
-/// The leading bytes of the `PRF^expand_sk` calls in [`DeviceSecrets::derive`]. No
-/// other `PRF^expand` call starts with them.
-const BONSAI_SECRET_DOMAIN: u8 = 0xf0;
-const BONSAI_PUBLIC_SEED_DOMAIN: u8 = 0xf1;
-
-/// The secrets a hardware wallet derives from an account's spending key for the key
-/// switch. Each is the start of `PRF^expand_sk` under its own leading byte, and `r`
-/// is [`KeyCommitmentTrapdoor::from_spending_key`]. So a device restored from the
-/// same seed derives the same Bonsai key and `C`, and viewing keys alone give
-/// neither.
-pub struct DeviceSecrets {
-    /// The secret that the Bonsai key is built from.
-    pub bonsai_secret: [u8; 36],
-    /// The Bonsai key's public seed.
-    pub bonsai_public_seed: [u8; 18],
-    /// The trapdoor `r` of the key commitment.
-    pub trapdoor: KeyCommitmentTrapdoor,
-}
-
-impl core::fmt::Debug for DeviceSecrets {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        // Deliberately redacted, like the trapdoor.
-        f.debug_struct("DeviceSecrets").finish_non_exhaustive()
-    }
-}
-
-impl DeviceSecrets {
-    /// Derives the secrets of the account whose spending key is `sk`.
-    pub fn derive(sk: &SpendingKey) -> Self {
-        let expand = |domain: u8| {
-            *blake2b_simd::Params::new()
-                .personal(PRF_EXPAND_PERSONALIZATION)
-                .to_state()
-                .update(sk.to_bytes())
-                .update(&[domain])
-                .finalize()
-                .as_array()
-        };
-        let prefix = "a prefix of a BLAKE2b-512 digest";
-        Self {
-            bonsai_secret: expand(BONSAI_SECRET_DOMAIN)[..36].try_into().expect(prefix),
-            bonsai_public_seed: expand(BONSAI_PUBLIC_SEED_DOMAIN)[..18]
-                .try_into()
-                .expect(prefix),
-            trapdoor: KeyCommitmentTrapdoor::from_spending_key(sk),
-        }
-    }
-}
-
-/// A Bonsai signature format that the payment statement checks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BonsaiProfile {
-    /// The signer crate and version whose signatures the gates check.
-    pub name: &'static str,
-    /// The length of a public key.
-    pub public_key_bytes: usize,
-    /// The length of a signature.
-    pub signature_bytes: usize,
-    /// The context that a payment signature is made under.
-    pub context: &'static [u8],
-}
-
-/// The v2 profile of `zpq-blake2-160` (W375), the only one with gates.
-pub const BONSAI_V2: BonsaiProfile = BonsaiProfile {
-    name: "zpq-blake2-160 v2 (W375)",
-    public_key_bytes: bonsai::PUBLIC_KEY_BYTES,
-    signature_bytes: bonsai::SIGNATURE_BYTES,
-    context: bonsai::CONTEXT,
-};
-
-impl BonsaiProfile {
-    /// The digest `k` of a Bonsai public key, which a key commitment binds as its
-    /// `extra` bytes: the first half of BLAKE2b-512 under `ZcashBonsaiKeyID`.
-    pub fn key_digest(&self, public_key: &[u8]) -> KeyCommitmentExtra {
-        let digest = blake2b_simd::Params::new()
-            .personal(BONSAI_KEY_ID_PERSONALIZATION)
-            .hash(public_key);
-        KeyCommitmentExtra::from_bytes(
-            digest.as_bytes()[..32]
-                .try_into()
-                .expect("BLAKE2b-512 has 64 bytes"),
-        )
-    }
-}
-
-/// The public inputs of a hardware-wallet JoinSplit, besides `SigHash` and, for
-/// validity, `C`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JoinSplitPublic {
-    /// The root of the tree that every nonzero input is in.
-    pub anchor: [u8; 32],
-    /// The nullifier of each input.
-    pub nullifiers: [[u8; 32]; NOTES],
-    /// The extracted commitment of each output.
-    pub commitments: [[u8; 32]; NOTES],
-    /// The value of the inputs minus the value of the outputs.
-    pub value_balance: i64,
-}
 
 impl JoinSplitPublic {
     /// The public columns, or `None` if a nullifier or commitment does not encode a
@@ -228,114 +130,7 @@ impl JoinSplitPublic {
     }
 }
 
-/// The notes of a hardware-wallet JoinSplit and the viewing key they are under:
-/// what the phone holds.
-#[derive(Clone, Debug)]
-pub struct JoinSplitWitness {
-    fvk: FullViewingKey,
-    anchor: [u8; 32],
-    inputs: [(Note, TreePath); NOTES],
-    outputs: [Note; NOTES],
-}
-
 impl JoinSplitWitness {
-    /// Spends `inputs`, each a note of `fvk` with its path to `anchor`, into a note
-    /// for each of `outputs`: a recipient, a value and an `rseed`. Output `i` takes the
-    /// nullifier of input `i` as its `rho`. A zero-value input may have any path,
-    /// such as the one [`Self::dummy_input`] gives.
-    pub fn new(
-        fvk: FullViewingKey,
-        anchor: [u8; 32],
-        inputs: [(Note, TreePath); NOTES],
-        outputs: [(Address, u64, [u8; 32]); NOTES],
-    ) -> Result<Self, String> {
-        for (note, _) in &inputs {
-            if fvk.scope_for_address(&note.recipient()).is_none() {
-                return Err("an input note is not for this viewing key".into());
-            }
-            if note.version() != NoteVersion::V3 {
-                return Err("an input note is not an Ironwood note".into());
-            }
-        }
-        let mut notes = Vec::with_capacity(NOTES);
-        for ((input, _), (recipient, value, rseed)) in inputs.iter().zip(outputs) {
-            let rho = Rho::from_nf_old(input.nullifier(&fvk));
-            let rseed = Option::from(RandomSeed::from_bytes(rseed, &rho))
-                .ok_or("this rseed gives no note for this rho; pick another")?;
-            let note = Option::from(Note::from_parts(
-                recipient,
-                NoteValue::from_raw(value),
-                rho,
-                rseed,
-                NoteVersion::V3,
-            ))
-            .ok_or("this rseed gives no note for this rho; pick another")?;
-            notes.push(note);
-        }
-        Ok(Self {
-            fvk,
-            anchor,
-            inputs,
-            outputs: notes.try_into().expect("one output per input"),
-        })
-    }
-
-    /// A zero-value note to the default address of `fvk`, for an unused input. Its
-    /// `rho` comes from `rho`, which must be fresh random bytes so that its nullifier
-    /// is new. Returns `None` for the rare `rseed` that gives no note.
-    pub fn dummy_input(
-        fvk: &FullViewingKey,
-        mut rho: [u8; 32],
-        rseed: [u8; 32],
-    ) -> Option<(Note, TreePath)> {
-        // Clear the top bits, so that the bytes encode a field element.
-        rho[31] &= 0x3f;
-        let rho = Option::<Rho>::from(Rho::from_bytes(&rho))?;
-        let rseed = Option::from(RandomSeed::from_bytes(rseed, &rho))?;
-        let address = fvk.address_at(0u32, crate::keys::Scope::External);
-        let note = Option::from(Note::from_parts(
-            address,
-            NoteValue::ZERO,
-            rho,
-            rseed,
-            NoteVersion::V3,
-        ))?;
-        Some((note, TreePath::dummy()))
-    }
-
-    /// The notes that the JoinSplit spends.
-    pub fn input_notes(&self) -> [Note; NOTES] {
-        self.inputs.each_ref().map(|(note, _)| *note)
-    }
-
-    /// The notes that the JoinSplit creates.
-    pub fn output_notes(&self) -> [Note; NOTES] {
-        self.outputs
-    }
-
-    /// The public inputs that a proof for this witness has, besides `SigHash` and `C`.
-    pub fn public(&self) -> Result<JoinSplitPublic, String> {
-        let total = |notes: &mut dyn Iterator<Item = &Note>| {
-            notes
-                .map(|note| i128::from(note.value().inner()))
-                .sum::<i128>()
-        };
-        let balance =
-            total(&mut self.inputs.iter().map(|(note, _)| note)) - total(&mut self.outputs.iter());
-        Ok(JoinSplitPublic {
-            anchor: self.anchor,
-            nullifiers: self
-                .inputs
-                .each_ref()
-                .map(|(note, _)| note.nullifier(&self.fvk).to_bytes()),
-            commitments: self
-                .outputs
-                .each_ref()
-                .map(|note| ExtractedNoteCommitment::from(note.commitment()).to_bytes()),
-            value_balance: i64::try_from(balance).map_err(|_| "value balance out of range")?,
-        })
-    }
-
     /// The circuit with this witness.
     fn circuit<const PAYMENT: bool>(&self) -> HardwareJoinSplit<PAYMENT> {
         let keys = self.fvk.to_bytes();
@@ -374,16 +169,6 @@ impl JoinSplitWitness {
             }),
         )
     }
-}
-
-/// What the device returns for a payment: its Bonsai public key and its signature
-/// over `SigHash`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PaymentAuthorization {
-    /// The Bonsai public key.
-    pub public_key: Vec<u8>,
-    /// The Bonsai signature over `SigHash`, under the profile's context.
-    pub signature: Vec<u8>,
 }
 
 /// The compiled validity statement, for the key switch transaction.

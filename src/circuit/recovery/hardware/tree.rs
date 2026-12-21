@@ -4,11 +4,11 @@
 
 use alloc::vec::Vec;
 
-use crate::Note;
+use crate::{hardware_wallet::TreePath, Note};
 
 use super::super::{
     key_switch_authorization::KeyCommitment,
-    tree::{leaf_digest, parent, Digest, LegacyLeaf, RecoveryTree, DEPTH},
+    tree::{leaf_digest, parent, Digest, LegacyLeaf, RecoveryTree},
 };
 
 /// BLAKE3 derive-key context of a registration leaf `H_reg(C)`. It differs from the
@@ -33,16 +33,6 @@ pub fn note_leaf_of_bytes(bytes: &[u8; 64]) -> [u8; 32] {
     leaf_digest(bytes)
 }
 
-/// The path from a leaf to the root: its position and the sibling at each level,
-/// from the leaf level up.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TreePath {
-    /// The position of the leaf.
-    pub position: u32,
-    /// The sibling digest at each level, from the leaf level up.
-    pub siblings: [[u8; 32]; DEPTH],
-}
-
 impl TreePath {
     /// The root that this path gives for the leaf digest `leaf`.
     pub fn root(&self, leaf: [u8; 32]) -> [u8; 32] {
@@ -56,15 +46,6 @@ impl TreePath {
             digest = parent(level, left, right);
         }
         digest
-    }
-
-    /// A path of empty siblings at position zero, for a zero-value input, whose
-    /// root the statement does not compare with the anchor.
-    pub fn dummy() -> Self {
-        Self {
-            position: 0,
-            siblings: [[0; 32]; DEPTH],
-        }
     }
 }
 

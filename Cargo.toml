@@ -143,7 +143,10 @@ unstable-voting-circuits = []
 multicore = ["std", "dep:rayon", "halo2_proofs?/multicore"]
 dev-graph = ["halo2_proofs?/dev-graph", "image", "plotters"]
 verifier-fingerprint = ["circuit", "halo2_proofs/unstable-verifier-fingerprint"]
-recovery-circuit = ["circuit", "dep:blake3", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
+# What a hardware wallet needs for the key switch demo without the prover. See
+# `hardware_wallet`.
+hardware-wallet = []
+recovery-circuit = ["circuit", "dep:blake3", "hardware-wallet", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
 test-dependencies = ["proptest", "rand/std", "rand/std_rng"]
 zeroize = ["dep:zeroize", "pasta_curves/zeroize", "reddsa/zeroize", "zip32/zeroize"]
 # Sinsemilla's position-weighted tables, built on first use, covering Orchard Merkle messages.

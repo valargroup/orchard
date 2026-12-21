@@ -6,7 +6,10 @@ use std::{fs, sync::OnceLock};
 use ff::Field;
 
 use super::*;
-use crate::test_vectors::key_switch_authorization::{test_vectors, TestVector};
+use crate::{
+    hardware_wallet::KEY_COMMITMENT_BYTES,
+    test_vectors::key_switch_authorization::{test_vectors, TestVector},
+};
 
 const DESCRIPTION_PATH: &str =
     "src/circuit_data/circuit_description_ironwood_key_switch_authorization";

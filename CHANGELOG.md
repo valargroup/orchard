@@ -31,7 +31,9 @@ and this project adheres to Rust's notion of
   builds the witness from the spending key, and `KeySwitchWitness::prove`
   proves it with Hinoki's low-memory prover. The proof's only randomness is
   the `Device::fill_random` it is given, and `KeySwitchAuthKey::verify`
-  checks the proof.
+  checks the proof. `device::KEY` (266,588 bytes) and `device::FRAMES`
+  (169,579 bytes) add 436 KB of read-only data to a binary that calls this
+  module, and none to one that turns the feature on without calling it.
 
 ## [0.17.0-pre.0] - 2026-12-08
 

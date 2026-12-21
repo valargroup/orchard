@@ -37,7 +37,10 @@ fn main() {
         .expect("tape proof");
     let commitment = KeyCommitment::derive(&FullViewingKey::from(&sk), &extra, &trapdoor);
     let stock = KeySwitchAuthKey::new().expect("key");
-    assert!(stock.verify(&commitment, &message, &proof), "the tape proof verifies");
+    assert!(
+        stock.verify(&commitment, &message, &proof),
+        "the tape proof verifies"
+    );
 
     let reprs = |values: &[pasta_curves::Fp]| -> Vec<[u8; 32]> {
         values.iter().map(|value| value.to_repr()).collect()

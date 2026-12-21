@@ -1904,6 +1904,7 @@ dependencies = [
  "nonempty",
  "pasta_curves",
  "plotters",
+ "postcard",
  "pprof",
  "proptest",
  "rand 0.10.2",
@@ -1921,6 +1922,7 @@ dependencies = [
  "zeroize",
  "zip32",
  "zpq-blake2-160",
+ "zstd",
 ]
 
 [[package]]

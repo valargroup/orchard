@@ -1426,6 +1426,9 @@ pub use recovery::RecoveryBenchmarkFixture;
 pub use recovery::{
     KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
 };
+/// The key switch authorization statement in the form a Keystone proves it.
+#[cfg(feature = "hinoki-device-export")]
+pub use recovery::{KeySwitchAuthDeviceKey, KeySwitchAuthTape};
 
 /// A demo of the hardware-wallet JoinSplit: the validity statement of the key switch
 /// transaction and the payment statement that a registered Bonsai key signs.

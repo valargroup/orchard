@@ -111,6 +111,8 @@ zcash_note_encryption = { version = "0.5.1", features = ["pre-zip-212"] }
 incrementalmerkletree = { version = "0.9.1", features = ["test-dependencies"] }
 shardtree = "0.8"
 zpq-blake2-160 = { version = "=0.4.0", features = ["v2"] }
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+zstd = "0.13"
 
 [dev-dependencies.halo2_gadgets]
 version = "0.6"
@@ -147,6 +149,8 @@ verifier-fingerprint = ["circuit", "halo2_proofs/unstable-verifier-fingerprint"]
 # `hardware_wallet`.
 hardware-wallet = []
 recovery-circuit = ["circuit", "dep:blake3", "hardware-wallet", "halo2_gadgets/unstable-hinoki", "test-dependencies"]
+# The key switch authorization key in the form a Keystone's low-memory prover reads.
+hinoki-device-export = ["recovery-circuit", "halo2_proofs/device-key"]
 test-dependencies = ["proptest", "rand/std", "rand/std_rng"]
 zeroize = ["dep:zeroize", "pasta_curves/zeroize", "reddsa/zeroize", "zip32/zeroize"]
 # Sinsemilla's position-weighted tables, built on first use, covering Orchard Merkle messages.
@@ -174,6 +178,10 @@ required-features = ["circuit"]
 [[bench]]
 name = "merkle_crh"
 harness = false
+
+[[example]]
+name = "key_switch_device_export"
+required-features = ["hinoki-device-export"]
 
 [[bench]]
 name = "recovery"

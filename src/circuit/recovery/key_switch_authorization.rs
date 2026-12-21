@@ -199,6 +199,74 @@ impl KeySwitchAuthKey {
     }
 }
 
+/// The statement in the form a Keystone's low-memory Hinoki prover takes it. Its
+/// proofs are the ones [`KeySwitchAuthKey`] makes under the same randomness, so
+/// [`KeySwitchAuthKey::verify`] checks them unchanged.
+#[cfg(feature = "hinoki-device-export")]
+pub struct KeySwitchAuthDeviceKey(halo2_proofs::plonk::hinoki::DeviceKey);
+
+#[cfg(feature = "hinoki-device-export")]
+impl fmt::Debug for KeySwitchAuthDeviceKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeySwitchAuthDeviceKey")
+            .finish_non_exhaustive()
+    }
+}
+
+/// The public columns, BLAKE2b input bits and advice tape a device proves from.
+#[cfg(feature = "hinoki-device-export")]
+pub type KeySwitchAuthTape = (Vec<Vec<Fp>>, Vec<bool>, Vec<Fp>);
+
+#[cfg(feature = "hinoki-device-export")]
+impl KeySwitchAuthDeviceKey {
+    /// Compiles the statement, checks the pinned digest as [`KeySwitchAuthKey::new`]
+    /// does, and keeps only what the low-memory prover holds.
+    pub fn new() -> Result<Self, String> {
+        Ok(Self(KeySwitchAuthKey::new()?.key.into_device()))
+    }
+
+    /// The inputs a device without the circuit's synthesizer proves from, for the
+    /// statement [`KeySwitchAuthKey::prove`] proves: the public columns, the
+    /// BLAKE2b input bits and the advice values in the order the prover reads them.
+    pub fn tape(
+        &self,
+        sk: &SpendingKey,
+        extra: &KeyCommitmentExtra,
+        trapdoor: &KeyCommitmentTrapdoor,
+        message: &[u8; KEY_SWITCH_AUTH_MESSAGE_BYTES],
+    ) -> Result<KeySwitchAuthTape, String> {
+        let fvk = FullViewingKey::from(sk);
+        let commitment = KeyCommitment::derive(&fvk, extra, trapdoor);
+        let instance = instance(&commitment, message);
+        let bits: Vec<bool> = preimages(sk, &fvk, extra, trapdoor)
+            .iter()
+            .flat_map(|preimage| message_bits(preimage))
+            .collect();
+        let tape = self.0.witness_tape(
+            &KeySwitchAuth::new(sk, extra, trapdoor),
+            &instance_refs(&instance),
+            &bits,
+        )?;
+        Ok((instance, bits, tape))
+    }
+
+    /// Proves from a [`KeySwitchAuthDeviceKey::tape`], as a Keystone does.
+    pub fn prove_with_tape(
+        &self,
+        (instance, bits, tape): KeySwitchAuthTape,
+    ) -> Result<KeySwitchAuthProof, String> {
+        self.0
+            .prove_with_tape(&instance_refs(&instance), &bits, tape)
+            .map(|proof| KeySwitchAuthProof(proof.to_bytes()))
+    }
+
+    /// The key's bytes without its binary schedule's zstd frames, then the frames,
+    /// as a Keystone reads them back.
+    pub fn into_split(self) -> (Vec<u8>, Vec<u8>) {
+        self.0.into_bytes_and_frames()
+    }
+}
+
 /// The witness of the key switch authorization statement.
 struct KeySwitchAuth {
     sk: Value<[u8; KEY_BYTES]>,

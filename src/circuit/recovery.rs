@@ -150,6 +150,8 @@ pub use hardware::{
 pub use key_switch_authorization::{
     KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor, KeySwitchAuthKey, KeySwitchAuthProof,
 };
+#[cfg(feature = "hinoki-device-export")]
+pub use key_switch_authorization::{KeySwitchAuthDeviceKey, KeySwitchAuthTape};
 pub use testing::RecoveryBenchmarkFixture;
 #[cfg(test)]
 mod tests;

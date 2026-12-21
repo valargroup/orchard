@@ -217,6 +217,13 @@ fn instance_refs(instances: &[Vec<Fp>]) -> Vec<&[Fp]> {
 
 /// Pin the signed statement shape independently of any particular witness.
 fn instance_shape() -> InstanceShape {
+    InstanceShape::new(instance_columns())
+}
+
+#[cfg(test)]
+mod joined;
+
+fn instance_columns() -> Vec<Vec<InstanceValue>> {
     let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
     columns[PRIMARY_COLUMN] = vec![InstanceValue::Field; PRIMARY_LEN];
     for row in ROOT_ROW..ROOT_ROW + ROOT_LIMBS {
@@ -231,7 +238,7 @@ fn instance_shape() -> InstanceShape {
             SIGHASH_WORDS
         ];
     columns[BALANCE_COLUMN] = vec![InstanceValue::Signed(BALANCE_BITS); BALANCE_ROW + 1];
-    InstanceShape::new(columns)
+    columns
 }
 
 #[cfg(test)]

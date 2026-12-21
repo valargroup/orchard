@@ -470,3 +470,45 @@ fn verify(k: &RecoveryKey, ins: &[Vec<Fp>], proof: &[u8]) -> bool {
     k.decode_proof(ins, proof)
         .is_some_and(|p| k.verify_instances(ins, &p))
 }
+
+/// The output of `scripts/packed_vectors.py Short 3`: a public key, three
+/// valid (sighash, signature) records and a fourth signature over the third
+/// sighash that is valid except for its tree index.
+const RECORDS: &[u8] = include_bytes!("joined/bonsai.bin");
+
+#[test]
+#[ignore = "compiles the full joint key and proves it"]
+fn joint_proof_round_trip() {
+    let (pk, records) = RECORDS.split_at(40);
+    let stride = 32 + Candidate::Short.signature_size();
+    assert_eq!(records.len(), 4 * stride);
+    let (raw, mut instance) = join_split_fixture();
+    let j = Joined {
+        base: raw.with_blake2b::<true>(),
+    };
+    let registration = public(&j.base, pk);
+    let (key, parts) = compile(&j);
+    assert_eq!(parts, [1_301_396, 7_456_670, 31_251]);
+
+    let mut statement = |record: &[u8]| {
+        let (tx, sig) = record.split_at(32);
+        instance.sighash = tx.try_into().unwrap();
+        let mut ins = instance.to_halo2_instance();
+        ins[SIGHASH_COLUMN].extend_from_slice(&registration);
+        (ins, tx.to_vec(), sig.to_vec())
+    };
+    let (ins, tx, sig) = statement(&records[..stride]);
+    let proof = prove(&key, &j, &ins, &tx, pk, &sig).unwrap().to_bytes();
+    assert!(verify(&key, &ins, &proof));
+    assert!(!verify(&key, &ins, &proof[..proof.len() - 1]));
+    let mut flipped = proof.clone();
+    flipped[proof.len() / 2] ^= 1;
+    assert!(!verify(&key, &ins, &flipped));
+    let mut wrong = ins.clone();
+    *wrong[SIGHASH_COLUMN].last_mut().unwrap() += Fp::ONE;
+    assert!(!verify(&key, &wrong, &proof));
+
+    // A signature with the wrong tree index has no accepting proof.
+    let (ins, tx, sig) = statement(&records[3 * stride..]);
+    assert!(prove(&key, &j, &ins, &tx, pk, &sig).is_err());
+}

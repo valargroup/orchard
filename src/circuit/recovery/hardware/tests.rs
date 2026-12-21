@@ -1,4 +1,7 @@
-use std::sync::OnceLock;
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 use zpq_blake2_160::{v2::SigningKey, KeyMode};
 
@@ -409,4 +412,91 @@ fn rejects_unsupported_sizes() {
     assert!(ValidityKey::new(unsupported).is_err());
     assert!(PaymentKey::new(BONSAI_V2, unsupported).is_err());
     assert!(SoftwareKey::new(unsupported).is_err());
+}
+
+/// Run `f` and return its result with the time it took.
+fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+    let start = Instant::now();
+    (f(), start.elapsed())
+}
+
+/// Print a Markdown row for each JoinSplit size and statement: the times to
+/// compile its key, prove and verify, the proof's bytes, the binary commitment
+/// domain and the key digest. Run it in release with `--ignored --nocapture`.
+#[test]
+#[ignore = "slow measurement"]
+fn measure_joinsplit_sizes() {
+    let row = |statement: &str, times: [Duration; 3], proof: &[u8], words: usize, digest| {
+        let [compile, prove, verify] = times.map(|time| time.as_secs_f64());
+        let domain = (words * u128::BITS as usize).ilog2();
+        std::println!(
+            "| {statement} | {compile:.1} s | {prove:.2} s | {:.0} ms | {} | 2^{domain} | {} |",
+            verify * 1e3,
+            proof.len(),
+            hex::encode::<[u8; 32]>(digest),
+        );
+    };
+    let sk = SpendingKey::from_bytes(bytes(1)).unwrap();
+    let sighash = bytes(40);
+    for notes in JOINSPLIT_SIZES {
+        let chain = Chain::new(notes);
+        let alice = &chain.alice;
+        let witness = chain.payment();
+        let public = witness.public().unwrap();
+        let extra = BONSAI_V2.key_digest(&alice.public_key);
+        let registration = chain.tree.path(notes as u32).unwrap();
+        let authorization = alice.sign(&sighash);
+        std::println!("{notes} notes");
+
+        let (key, compile) = timed(|| ValidityKey::new(notes).unwrap());
+        let (proof, prove) = timed(|| {
+            let proof = key.prove(&witness, &alice.trapdoor, &extra, &sighash);
+            proof.unwrap()
+        });
+        let (valid, verify) = timed(|| key.verify(&public, &alice.commitment, &sighash, &proof));
+        assert!(valid);
+        let words = key.0.key.packed_words();
+        row(
+            "validity",
+            [compile, prove, verify],
+            &proof,
+            words,
+            key.key_digest(),
+        );
+
+        let (key, compile) = timed(|| PaymentKey::new(BONSAI_V2, notes).unwrap());
+        let (proof, prove) = timed(|| {
+            let proof = key.prove(
+                &witness,
+                &alice.trapdoor,
+                &registration,
+                &sighash,
+                &authorization,
+            );
+            proof.unwrap()
+        });
+        let (valid, verify) = timed(|| key.verify(&public, &sighash, &proof));
+        assert!(valid);
+        let words = key.key.key.packed_words();
+        row(
+            "payment",
+            [compile, prove, verify],
+            &proof,
+            words,
+            key.key_digest(),
+        );
+
+        let (key, compile) = timed(|| SoftwareKey::new(notes).unwrap());
+        let (proof, prove) = timed(|| key.prove(&sk, &witness, &sighash).unwrap());
+        let (valid, verify) = timed(|| key.verify(&public, &sighash, &proof));
+        assert!(valid);
+        let words = key.0.packed_words();
+        row(
+            "software",
+            [compile, prove, verify],
+            &proof,
+            words,
+            key.key_digest(),
+        );
+    }
 }

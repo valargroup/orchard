@@ -29,7 +29,9 @@
 //!
 //! - `payment` holds the gates of membership in the rehashed tree and of the balance;
 //! - `prf_expand` is `PRF^expand` over the BLAKE2b chip, and `keys` and `note` lay out
-//!   the ZIP 2005 derivations on it and encode the fields of a note;
+//!   the ZIP 2005 derivations on it and encode the fields of a note. `prf_expand` and
+//!   `keys` live in `hardware_wallet::key_switch`, since the key switch statement,
+//!   which a hardware wallet builds without `std`, uses them too;
 //! - `tree` is the rehashed tree, outside the circuit.
 //!
 //! The pinned fixtures are under `src/circuit_data`. The fixed bases, the Sinsemilla
@@ -131,13 +133,13 @@ use super::gadget::{
     add_chip::{AddChip, AddConfig},
     assign_free_advice, AddInstruction,
 };
+// The ZIP 2005 derivations, which the key switch authorization statement shares.
+use crate::hardware_wallet::key_switch::{keys, prf_expand};
 
 mod hardware;
 mod key_switch_authorization;
-mod keys;
 mod note;
 mod payment;
-mod prf_expand;
 mod proof;
 mod testing;
 mod tree;

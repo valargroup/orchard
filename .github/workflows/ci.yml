@@ -69,7 +69,7 @@ jobs:
           cp Cargo.lock "$consumer/"
           cargo add --manifest-path "$consumer/Cargo.toml" --path . --features recovery-circuit
       - name: Run tests
-        run: cargo test --release --features recovery-circuit --lib circuit::recovery --verbose
+        run: cargo test --release --features recovery-circuit,key-switch-device --lib --verbose -- circuit::recovery hardware_wallet
       - name: Verify working directory is clean
         run: git diff --exit-code
 
@@ -153,6 +153,12 @@ jobs:
       - name: Build no_std for target
         working-directory: ./ci-build
         run: cargo build --verbose --target ${{ matrix.target }}
+      - name: Build the key switch device prover
+        if: matrix.target == 'thumbv7em-none-eabihf' && !matrix.precomputation
+        working-directory: ./ci-build
+        run: |
+          cargo add orchard --no-default-features --path ../crate_root --features key-switch-device
+          cargo build --verbose --target ${{ matrix.target }}
 
   bitrot:
     name: Bitrot check

@@ -1195,7 +1195,7 @@ dependencies = [
 [[package]]
 name = "halo2_gadgets"
 version = "0.6.0"
-source = "git+https://github.com/valargroup/halo2.git?rev=0bf5122d830f29afa31e77579c13f85c780fde33#0bf5122d830f29afa31e77579c13f85c780fde33"
+source = "git+https://github.com/valargroup/halo2.git?rev=02e1b1d1e0ce911adb65e8423b002efccb064224#02e1b1d1e0ce911adb65e8423b002efccb064224"
 dependencies = [
  "arrayvec",
  "bitvec",
@@ -1223,7 +1223,7 @@ checksum = "47716fe1ae67969c5e0b2ef826f32db8c3be72be325e1aa3c1951d06b5575ec5"
 [[package]]
 name = "halo2_poseidon"
 version = "0.2.1"
-source = "git+https://github.com/valargroup/halo2.git?rev=0bf5122d830f29afa31e77579c13f85c780fde33#0bf5122d830f29afa31e77579c13f85c780fde33"
+source = "git+https://github.com/valargroup/halo2.git?rev=02e1b1d1e0ce911adb65e8423b002efccb064224#02e1b1d1e0ce911adb65e8423b002efccb064224"
 dependencies = [
  "bitvec",
  "ff",
@@ -1234,7 +1234,7 @@ dependencies = [
 [[package]]
 name = "halo2_proofs"
 version = "0.4.2"
-source = "git+https://github.com/valargroup/halo2.git?rev=0bf5122d830f29afa31e77579c13f85c780fde33#0bf5122d830f29afa31e77579c13f85c780fde33"
+source = "git+https://github.com/valargroup/halo2.git?rev=02e1b1d1e0ce911adb65e8423b002efccb064224#02e1b1d1e0ce911adb65e8423b002efccb064224"
 dependencies = [
  "blake2b_simd",
  "blake3",
@@ -1250,6 +1250,7 @@ dependencies = [
  "rand_core 0.10.1",
  "ruzstd",
  "serde",
+ "spin 0.9.9",
  "tabbycat",
  "tracing",
  "zstd",
@@ -1911,6 +1912,7 @@ dependencies = [
  "rand_core 0.10.1",
  "rayon",
  "reddsa",
+ "ruzstd",
  "serde",
  "shardtree",
  "sinsemilla",
@@ -2665,6 +2667,12 @@ name = "spin"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e63cff320ae2c57904679ba7cb63280a3dc4613885beafb148ee7bf9aa9042d"
+
+[[package]]
+name = "spin"
+version = "0.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 
 [[package]]
 name = "spin"

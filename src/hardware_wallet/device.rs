@@ -1,0 +1,170 @@
+//! The key switch authorization prover a hardware wallet runs, without `std`.
+//!
+//! The device synthesizes the statement's witness from `sk` with the circuit a phone
+//! proves, then proves it with Hinoki's low-memory prover from [`KEY`] and [`FRAMES`].
+//! The proof is the one `KeySwitchAuthKey::prove` makes under the same randomness, so a
+//! phone checks it with `KeySwitchAuthKey::verify`.
+
+use alloc::{format, string::String, vec, vec::Vec};
+use core::fmt;
+
+pub use halo2_proofs::plonk::hinoki::Device;
+use halo2_proofs::plonk::hinoki::{DeviceAdvice, DeviceKey};
+use pasta_curves::pallas::Base as Fp;
+
+use super::{
+    key_switch::{
+        instance, instance_refs, preimage_bits, preimages, KeySwitchAuth, KEY_DIGEST,
+        KEY_SWITCH_AUTH_MESSAGE_BYTES, TRANSCRIPT_DOMAIN,
+    },
+    KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor,
+};
+use crate::keys::{FullViewingKey, SpendingKey};
+
+/// The statement's low-memory key without its binary schedule's frames, postcard then
+/// zstd, as the `key_switch_device_export` example writes it to `ksa_key_split.zst`.
+pub const KEY: &[u8] =
+    include_bytes!("../circuit_data/circuit_device_key_ironwood_key_switch_authorization.zst");
+
+/// The schedule frames that [`KEY`] leaves out, which a [`Device`] lends the prover:
+/// the frame count, each frame's length and the frames, lengths as little-endian `u32`.
+/// The example writes them to `ksa_frames.bin`.
+pub const FRAMES: &[u8] =
+    include_bytes!("../circuit_data/circuit_device_frames_ironwood_key_switch_authorization.bin");
+
+/// The key switch authorization statement's low-memory key.
+pub struct KeySwitchDeviceKey(DeviceKey);
+
+impl fmt::Debug for KeySwitchDeviceKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeySwitchDeviceKey").finish_non_exhaustive()
+    }
+}
+
+impl KeySwitchDeviceKey {
+    /// Decodes a key in the form of [`KEY`], and checks that it is the statement's by the
+    /// digest a verifier's key has.
+    pub fn decode(zstd: &[u8]) -> Result<Self, String> {
+        let mut decoder = ruzstd::decoding::FrameDecoder::new();
+        decoder
+            .init(zstd)
+            .map_err(|err| format!("the key is not one zstd frame: {err:?}"))?;
+        // The frame header carries the key's size, about 0.6 MB.
+        let mut raw = vec![0; decoder.content_size() as usize];
+        let written = decoder
+            .decode_all(zstd, &mut raw)
+            .map_err(|err| format!("the key's zstd frame does not decode: {err:?}"))?;
+        if written != raw.len() {
+            return Err("the key's zstd frame is short".into());
+        }
+        drop(decoder);
+        let key =
+            DeviceKey::from_bytes(&raw, TRANSCRIPT_DOMAIN).ok_or("the key does not decode")?;
+        if key.key_digest() != KEY_DIGEST {
+            return Err("the key is not the key switch authorization key".into());
+        }
+        Ok(Self(key))
+    }
+
+    /// Synthesizes the witness that `sk`'s keys and `extra` open their commitment under
+    /// `trapdoor`, signing `message`, keeping only the advice the prover reads.
+    pub fn synthesize(
+        &self,
+        sk: &SpendingKey,
+        extra: &KeyCommitmentExtra,
+        trapdoor: &KeyCommitmentTrapdoor,
+        message: &[u8; KEY_SWITCH_AUTH_MESSAGE_BYTES],
+    ) -> Result<KeySwitchWitness, String> {
+        let fvk = FullViewingKey::from(sk);
+        let commitment = KeyCommitment::derive(&fvk, extra, trapdoor);
+        let instance = instance(&commitment, message);
+        let advice = self.0.synthesize(
+            &KeySwitchAuth::new(sk, extra, trapdoor),
+            &instance_refs(&instance),
+        )?;
+        Ok(KeySwitchWitness {
+            instance,
+            bits: preimage_bits(&preimages(sk, &fvk, extra, trapdoor)),
+            advice,
+        })
+    }
+}
+
+/// What the prover reads for one proof: the statement's public columns, its BLAKE2b
+/// input bits and its advice.
+pub struct KeySwitchWitness {
+    instance: Vec<Vec<Fp>>,
+    bits: Vec<bool>,
+    advice: DeviceAdvice,
+}
+
+impl fmt::Debug for KeySwitchWitness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeySwitchWitness").finish_non_exhaustive()
+    }
+}
+
+impl KeySwitchWitness {
+    /// Proves the statement with `key`, taking the proof's randomness, BitZ's row-image
+    /// buffers and `key`'s schedule frames from `device`. Returns the bytes of a
+    /// `KeySwitchAuthProof`, or an error when `device` has no randomness to give.
+    pub fn prove(self, key: &KeySwitchDeviceKey, device: Device) -> Result<Vec<u8>, String> {
+        key.0
+            .prove_with_device(
+                self.advice,
+                &instance_refs(&self.instance),
+                &self.bits,
+                device,
+            )
+            .map(|proof| proof.to_bytes())
+    }
+}
+
+#[cfg(all(test, feature = "recovery-circuit"))]
+mod tests {
+    use rand::{rngs::SysRng, TryRng};
+
+    use super::*;
+    use crate::circuit::{KeySwitchAuthKey, KeySwitchAuthProof};
+
+    /// Lends frame `index` of [`FRAMES`].
+    fn schedule_frame(index: usize, visit: &mut dyn FnMut(&[u8])) {
+        let word = |at: usize| u32::from_le_bytes(FRAMES[at..at + 4].try_into().unwrap());
+        let length = |frame: usize| word(4 + 4 * frame) as usize;
+        let start = 4 + 4 * word(0) as usize + (0..index).map(length).sum::<usize>();
+        visit(&FRAMES[start..start + length(index)]);
+    }
+
+    /// A device whose generator is the host's.
+    const DEVICE: Device = Device {
+        fill_random: |seed| SysRng.try_fill_bytes(seed).is_ok(),
+        image_cache_buffers: |_| Vec::new(),
+        schedule_frame,
+    };
+
+    /// The shipped key proves on a device what a phone verifies, and only with the
+    /// device's randomness.
+    #[test]
+    fn shipped_key_proves_what_a_phone_verifies() {
+        let sk = SpendingKey::from_bytes([0x17; 32]).unwrap();
+        let extra = KeyCommitmentExtra::from_bytes([0x2a; 32]);
+        let trapdoor = KeyCommitmentTrapdoor::from_spending_key(&sk);
+        let message = [0x5c; 32];
+        let key = KeySwitchDeviceKey::decode(KEY).unwrap();
+        let prove = |device| {
+            key.synthesize(&sk, &extra, &trapdoor, &message)
+                .and_then(|witness| witness.prove(&key, device))
+        };
+
+        let proof = KeySwitchAuthProof::from_bytes(prove(DEVICE).unwrap());
+        let commitment = KeyCommitment::derive(&FullViewingKey::from(&sk), &extra, &trapdoor);
+        let phone = KeySwitchAuthKey::new().unwrap();
+        assert!(phone.verify(&commitment, &message, &proof));
+
+        let without_randomness = Device {
+            fill_random: |_| false,
+            ..DEVICE
+        };
+        assert!(prove(without_randomness).is_err());
+    }
+}

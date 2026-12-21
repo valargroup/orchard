@@ -3,9 +3,17 @@
 //! the public values of a JoinSplit. A hardware wallet checks requests and signs
 //! payments with these alone. The statements that use them are in
 //! `circuit::hardware_wallet`.
+//!
+//! With the `key-switch-device` feature, [`device`] proves key switch authorization on
+//! the device itself, without `std`.
 
 use alloc::{string::String, vec::Vec};
 use core::fmt;
+
+#[cfg(feature = "key-switch-device")]
+pub mod device;
+#[cfg(any(feature = "recovery-circuit", feature = "key-switch-device"))]
+pub(crate) mod key_switch;
 
 use crate::{
     constants::MERKLE_DEPTH_ORCHARD,

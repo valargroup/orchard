@@ -3,61 +3,37 @@
 use alloc::{string::String, vec, vec::Vec};
 use core::fmt;
 
-use ff::PrimeField;
-use halo2_gadgets::{
-    blake2b::{
-        binary::{message_bits, CapturedHash, CapturedHashes},
-        Blake2bConfig, Blake2bHasher, DIGEST_WORDS,
-    },
-    ecc::chip::CompleteCurveConfig,
-    utilities::reduction::ReductionConfig,
+use halo2_gadgets::blake2b::{
+    binary::{CapturedHash, CapturedHashes},
+    DIGEST_WORDS,
 };
-use halo2_proofs::{
-    circuit::{Layouter, SimpleFloorPlanner, Value},
-    plonk::{
-        hinoki::{
-            BinaryCircuit, BinaryCircuitBuilder, HinokiKey, HinokiProof, InstanceShape,
-            InstanceValue, OpeningProfile,
-        },
-        Circuit, Column, ConstraintSystem, Error, Instance as InstanceColumn,
+use halo2_proofs::plonk::{
+    hinoki::{
+        BinaryCircuit, BinaryCircuitBuilder, HinokiKey, HinokiProof, InstanceShape, InstanceValue,
+        OpeningProfile,
     },
+    Circuit, ConstraintSystem,
 };
 
-use super::{
-    keys::{legacy_key_limbs, spend_validating_key_x},
-    prf_expand::{prf_expand, ASK_DOMAIN, LEGACY_RIVK_DOMAIN, NK_DOMAIN},
-    Fp, FIELD_BYTES, KEY_BYTES,
-};
+use super::{Fp, FIELD_BYTES, KEY_BYTES};
 pub use crate::hardware_wallet::{KeyCommitment, KeyCommitmentExtra, KeyCommitmentTrapdoor};
 use crate::{
-    hardware_wallet::{commitment_preimage, COMMITMENT_DOMAIN, KEY_COMMITMENT_EXTRA_BYTES},
+    hardware_wallet::{
+        key_switch::{
+            instance, instance_refs, preimage_bits, preimages, KeySwitchAuth, COMMITMENT_COLUMN,
+            COMMITMENT_WORD_BYTES, INSTANCE_COLUMNS, KEY_DIGEST, KEY_SWITCH_AUTH_MESSAGE_BYTES,
+            MESSAGE_COLUMN, MESSAGE_WORDS, MESSAGE_WORD_BYTES, TRANSCRIPT_DOMAIN,
+        },
+        KEY_COMMITMENT_EXTRA_BYTES,
+    },
     keys::{FullViewingKey, SpendingKey},
-    note::PRF_EXPAND_PERSONALIZATION,
 };
 
-/// Separates this statement's Hinoki transcripts from the JoinSplit's. It keeps the
-/// statement's earlier name until it is assigned, since it feeds the key digest.
-const TRANSCRIPT_DOMAIN: &[u8] = b"zcash/ironwood-key-binding/native-pallas/v1";
-/// Pins everything verification takes from the key: the transcript domain, the
-/// compiled relation with its binary bindings, the witness grid and `PROFILE`.
-const KEY_DIGEST: &[u8] =
-    include_bytes!("../../circuit_data/circuit_description_ironwood_key_switch_authorization");
-
-/// The byte length of the message that a key switch authorization proof signs.
-const KEY_SWITCH_AUTH_MESSAGE_BYTES: usize = 32;
-const COMMITMENT_WORD_BYTES: usize = size_of::<u64>();
-const MESSAGE_WORD_BYTES: usize = size_of::<u128>();
-const MESSAGE_WORDS: usize = KEY_SWITCH_AUTH_MESSAGE_BYTES / MESSAGE_WORD_BYTES;
 /// The byte length of the raw full viewing key encoding: `ak`, `nk` and
 /// `rivk_ext`, one field encoding each.
 const FVK_BYTES: usize = 3 * FIELD_BYTES;
 /// The byte length of a `PRF^expand` domain separator.
 const DOMAIN_BYTES: usize = size_of::<u8>();
-
-// The public inputs, by instance column. `configure` creates them in this order.
-const COMMITMENT_COLUMN: usize = 0;
-const MESSAGE_COLUMN: usize = 1;
-const INSTANCE_COLUMNS: usize = 2;
 
 /// The byte lengths of the BLAKE2b calls, in synthesis order: the key derivations
 /// of `ask`, `nk` and `rivk_ext`, each `sk || domain`, and then the commitment.
@@ -182,12 +158,11 @@ impl KeySwitchAuthKey {
         preimages: &[Vec<u8>],
         instance: &[Vec<Fp>],
     ) -> Result<HinokiProof, String> {
-        let bits: Vec<bool> = preimages
-            .iter()
-            .flat_map(|preimage| message_bits(preimage))
-            .collect();
-        self.key
-            .prove_circuit_with_binary(circuit, &instance_refs(instance), &bits)
+        self.key.prove_circuit_with_binary(
+            circuit,
+            &instance_refs(instance),
+            &preimage_bits(preimages),
+        )
     }
 
     /// Decodes `bytes` and verifies it against public columns, which need not have
@@ -238,10 +213,7 @@ impl KeySwitchAuthDeviceKey {
         let fvk = FullViewingKey::from(sk);
         let commitment = KeyCommitment::derive(&fvk, extra, trapdoor);
         let instance = instance(&commitment, message);
-        let bits: Vec<bool> = preimages(sk, &fvk, extra, trapdoor)
-            .iter()
-            .flat_map(|preimage| message_bits(preimage))
-            .collect();
+        let bits = preimage_bits(&preimages(sk, &fvk, extra, trapdoor));
         let tape = self.0.witness_tape(
             &KeySwitchAuth::new(sk, extra, trapdoor),
             &instance_refs(&instance),
@@ -265,160 +237,6 @@ impl KeySwitchAuthDeviceKey {
     pub fn into_split(self) -> (Vec<u8>, Vec<u8>) {
         self.0.into_bytes_and_frames()
     }
-}
-
-/// The witness of the key switch authorization statement.
-struct KeySwitchAuth {
-    sk: Value<[u8; KEY_BYTES]>,
-    extra: Value<[u8; KEY_COMMITMENT_EXTRA_BYTES]>,
-    trapdoor: Value<[u8; KEY_BYTES]>,
-}
-
-impl KeySwitchAuth {
-    /// The witness for `sk`'s keys and `extra` under `trapdoor`.
-    fn new(sk: &SpendingKey, extra: &KeyCommitmentExtra, trapdoor: &KeyCommitmentTrapdoor) -> Self {
-        Self {
-            sk: Value::known(*sk.to_bytes()),
-            extra: Value::known(extra.to_bytes()),
-            trapdoor: Value::known(trapdoor.to_bytes()),
-        }
-    }
-
-    /// The witness with no values, for key generation and verification.
-    fn unknown() -> Self {
-        Self {
-            sk: Value::unknown(),
-            extra: Value::unknown(),
-            trapdoor: Value::unknown(),
-        }
-    }
-}
-
-/// The columns and chips of the key switch authorization statement.
-#[derive(Clone)]
-struct Config {
-    commitment: Column<InstanceColumn>,
-    hash: Blake2bConfig,
-    reduction: ReductionConfig,
-    curve: CompleteCurveConfig,
-}
-
-impl Circuit<Fp> for KeySwitchAuth {
-    type Config = Config;
-    type FloorPlanner = SimpleFloorPlanner;
-
-    fn without_witnesses(&self) -> Self {
-        Self::unknown()
-    }
-
-    fn configure(meta: &mut ConstraintSystem<Fp>) -> Self::Config {
-        let commitment = meta.instance_column();
-        meta.enable_equality(commitment);
-        // No constraint reads the message: the transcript binds it.
-        let message = meta.instance_column();
-        meta.enable_equality(message);
-        let constants = meta.fixed_column();
-        meta.enable_constant(constants);
-        let advices = core::array::from_fn(|_| meta.advice_column());
-        for advice in advices {
-            meta.enable_equality(advice);
-        }
-        let hash =
-            Blake2bConfig::configure(meta).with_binary_capture(meta, PRF_EXPAND_PERSONALIZATION);
-        Config {
-            commitment,
-            hash,
-            reduction: ReductionConfig::configure(meta),
-            curve: CompleteCurveConfig::configure(meta, advices),
-        }
-    }
-
-    fn synthesize(
-        &self,
-        config: Self::Config,
-        mut layouter: impl Layouter<Fp>,
-    ) -> Result<(), Error> {
-        config.hash.load_table(&mut layouter)?;
-        config.curve.load(&mut layouter)?;
-        let keys = legacy_key_limbs(
-            // One lane hashes all three derivations: the field circuit only
-            // captures them, so a second lane would add columns and no rows.
-            &config.hash,
-            &config.hash,
-            &config.reduction,
-            layouter.namespace(|| "ZIP 2005 key derivation"),
-            self.sk,
-        )?;
-        let ak =
-            spend_validating_key_x(&config.curve, &config.reduction, &mut layouter, &keys.ask)?;
-        let ak = config
-            .reduction
-            .base_words(layouter.namespace(|| "canonical ak"), &ak)?;
-        let commitment = layouter.assign_region(
-            || "key commitment",
-            |mut region| {
-                let mut hasher = Blake2bHasher::new(&config.hash, &mut region)?;
-                let trapdoor = hasher.assign_preimage(&self.trapdoor.transpose_array())?;
-                let ak = hasher.encode_words(ak.iter())?;
-                let nk = hasher.encode_words(keys.nk.iter())?;
-                let rivk_ext = hasher.encode_words(keys.external_rivk.iter())?;
-                let extra = hasher.assign_preimage(&self.extra.transpose_array())?;
-                prf_expand(
-                    &mut hasher,
-                    &trapdoor,
-                    COMMITMENT_DOMAIN,
-                    &[&ak, &nk, &rivk_ext, &extra],
-                )
-            },
-        )?;
-        for (row, word) in commitment.iter().enumerate() {
-            layouter.constrain_instance(word.cell(), config.commitment, row)?;
-        }
-        Ok(())
-    }
-}
-
-/// The inputs of the statement's BLAKE2b calls, in synthesis order.
-fn preimages(
-    sk: &SpendingKey,
-    fvk: &FullViewingKey,
-    extra: &KeyCommitmentExtra,
-    trapdoor: &KeyCommitmentTrapdoor,
-) -> Vec<Vec<u8>> {
-    let key_derivation = |domain| [sk.to_bytes().as_slice(), &[domain]].concat();
-    vec![
-        key_derivation(ASK_DOMAIN),
-        key_derivation(NK_DOMAIN),
-        key_derivation(LEGACY_RIVK_DOMAIN),
-        commitment_preimage(fvk, extra, trapdoor),
-    ]
-}
-
-/// The public columns: the commitment's words, then the message's.
-fn instance(
-    commitment: &KeyCommitment,
-    message: &[u8; KEY_SWITCH_AUTH_MESSAGE_BYTES],
-) -> Vec<Vec<Fp>> {
-    let mut columns = vec![Vec::new(); INSTANCE_COLUMNS];
-    columns[COMMITMENT_COLUMN] = commitment
-        .to_bytes()
-        .as_chunks::<COMMITMENT_WORD_BYTES>()
-        .0
-        .iter()
-        .map(|word| Fp::from(u64::from_le_bytes(*word)))
-        .collect();
-    columns[MESSAGE_COLUMN] = message
-        .as_chunks::<MESSAGE_WORD_BYTES>()
-        .0
-        .iter()
-        .map(|word| Fp::from_u128(u128::from_le_bytes(*word)))
-        .collect();
-    columns
-}
-
-/// Borrows each public column as Hinoki takes it.
-fn instance_refs(instance: &[Vec<Fp>]) -> Vec<&[Fp]> {
-    instance.iter().map(Vec::as_slice).collect()
 }
 
 /// The public-input shape, independent of any witness.

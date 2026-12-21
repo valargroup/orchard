@@ -24,6 +24,14 @@ and this project adheres to Rust's notion of
   commitment's trapdoor from the spending key, so a restored wallet can open
   it again. The commitment's and the trapdoor's domain bytes and the
   transcript domain are placeholders until they are assigned.
+- `orchard::hardware_wallet::device`, behind the `key-switch-device` feature
+  flag, which builds without `std`: the key switch authorization prover a
+  hardware wallet runs. `KeySwitchDeviceKey::decode` reads the statement's
+  low-memory key, which `device::KEY` and `device::FRAMES` ship, `synthesize`
+  builds the witness from the spending key, and `KeySwitchWitness::prove`
+  proves it with Hinoki's low-memory prover. The proof's only randomness is
+  the `Device::fill_random` it is given, and `KeySwitchAuthKey::verify`
+  checks the proof.
 
 ## [0.17.0-pre.0] - 2026-12-08
 

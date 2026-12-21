@@ -254,10 +254,7 @@ fn verifies_a_device_proof() {
         let (circuit, preimages) = case.witness();
         let instance = case.instance();
         let instance = instance_refs(&instance);
-        let bits: Vec<bool> = preimages
-            .iter()
-            .flat_map(|preimage| message_bits(preimage))
-            .collect();
+        let bits = preimage_bits(&preimages);
         let tape = device.witness_tape(&circuit, &instance, &bits).unwrap();
         let proof = device.prove_with_tape(&instance, &bits, tape).unwrap();
         fs::write(DEVICE_PROOF_PATH, proof.to_bytes()).expect("write the device proof");
